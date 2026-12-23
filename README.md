@@ -1,11 +1,17 @@
 # PC Drive: folders on a PC for the IDE64 and the Ultimates
 
+> **Ultimates have no official support for this at the moment.** The `/pc` part
+> needs PC Drive in the Ultimate's own firmware, and no official firmware
+> release has it. It is a proposal by the author of this project, who isn't
+> speaking for the makers of the Ultimate. The IDE64 part (PCLink) works today
+> and doesn't need it.
+
 One program serves folders on a PC in two ways:
 
 - to IDE64 IDEDOS over PCLink, in place of ideservd;
-- to Ultimate 1541-II+/Ultimate 64 machines as `/pc`. This needs firmware with
-  PC Drive, which **no released Ultimate firmware has yet**: it is being
-  proposed. `PROTOCOL.md` describes what the two say to each other.
+- to Ultimate 1541-II+/Ultimate 64 machines as `/pc`, with firmware that has
+  PC Drive (see the note above). `PROTOCOL.md` describes what the two say to
+  each other.
 
 Start it by double-clicking `pcdrive.pyw`. It needs Python 3.8 or newer;
 `manual.html` tells the rest (download it and open it in a browser).
