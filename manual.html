@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PC Drive manual</title>
+<style>
+  body { font-family: "Segoe UI", system-ui, sans-serif; max-width: 960px; margin: 2em auto;
+         padding: 0 1em; line-height: 1.5; color: #222; }
+  h1 { margin-bottom: 0.2em; }
+  h2 { margin-top: 2em; border-bottom: 1px solid #ccc; padding-bottom: 0.2em; }
+  code, kbd { font-family: Consolas, "DejaVu Sans Mono", monospace; background: #f2f2f2;
+              padding: 0 0.25em; border-radius: 3px; }
+  pre { background: #f2f2f2; padding: 0.6em 0.8em; overflow-x: auto; }
+  figure { margin: 1.2em 0; }
+  figure img { max-width: 100%; border: 1px solid #bbb; }
+  figure img.c64 { width: 768px; image-rendering: pixelated; }
+  figcaption { font-size: 0.9em; color: #555; }
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid #ccc; padding: 0.3em 0.6em; text-align: left; vertical-align: top; }
+  .note { background: #fff8dc; border-left: 4px solid #e0c060; padding: 0.5em 0.8em; }
+  @media print {
+    body { max-width: none; margin: 0; padding: 0; font-size: 10.5pt; }
+    figure, tr, pre, .note { break-inside: avoid; }
+    h2, h3 { break-after: avoid; }
+    code, pre, .note { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<h1>PC Drive</h1>
+<p>PC Drive shares folders on your PC with an Ultimate (Ultimate 64, Ultimate-II+) and with an
+IDE64. The Ultimate sees them under <code>/pc</code> in its file browser, like a USB stick; the
+IDE64 sees them as a PCLink drive, as with ideservd. One window serves both at the same time.</p>
+
+<p class="note">This is a test version. The Ultimate side needs a firmware with PC Drive in it
+(a test build); the IDE64 side works with a normal IDEDOS.</p>
+
+<h2>1. Starting it</h2>
+<ol>
+  <li>Install Python 3.8 or newer from <a href="https://www.python.org/downloads/">python.org</a>
+      (the default choices are fine; they include tkinter, which the window needs).</li>
+  <li>Unzip this folder anywhere.</li>
+  <li>Double-click <code>pcdrive.pyw</code>. The window opens, with no console window beside it.</li>
+</ol>
+<p>On Linux and macOS: <code>python3 pcdrive.pyw</code> (on Debian and Ubuntu,
+<code>sudo apt install python3-tk</code> first).</p>
+<p>The first time you press <b>Start</b>, Windows may ask whether Python may use the network:
+allow it on private networks, or the Ultimate can't reach the PC.</p>
+<p>Everything else is in the <code>lib</code> folder; you don't need to open it.</p>
+
+<h2>2. The window</h2>
+<figure>
+  <img src="manual/window.png" alt="The PC Drive window, stopped">
+  <figcaption>Two shared folders; the Ultimate and the IDE64 sides set up, not started yet.</figcaption>
+</figure>
+
+<h3>Shared folders</h3>
+<ul>
+  <li><b>Add folder…</b> picks a folder on the PC. Its <b>Name</b> is what the machines see.</li>
+  <li>Tick <b>Writable</b> (&#9744; No / &#9745; Yes), or press <b>Allow writing</b>, to let the
+      machines save, rename and delete in that folder. New shares are read-only: a change there
+      answers <code>26, WRITE PROTECT ON</code>. It can be changed while serving; the machines
+      are then disconnected for a moment.</li>
+  <li>Double-click a name, or <b>Rename…</b>, to change it.</li>
+</ul>
+
+<h3>Ultimate (PC Drive)</h3>
+<ul>
+  <li><b>Port</b>: 6510 unless you change it on both sides.</li>
+  <li><b>Password</b>: if you set one here, give the same one on the Ultimate.</li>
+  <li><b>This PC</b> shows the address to type into the Ultimate.</li>
+</ul>
+
+<h3>IDE64 (PCLink)</h3>
+<p>Tick the ways your IDE64 is connected (more than one is fine):</p>
+<table>
+  <thead><tr><th>Tick</th><th>For</th><th>Fill in</th></tr></thead>
+  <tr><td>Network</td><td>an IDE64 core in an Ultimate, or VICE's IDE64</td>
+      <td>the Ultimate's address (or <code>127.0.0.1</code> for VICE on this PC)</td></tr>
+  <tr><td>USB cable</td><td>a real IDE64 cartridge with its USB cable to this PC</td>
+      <td>nothing (serial numbers only if you have several)</td></tr>
+  <tr><td>Ethernet</td><td>a C64 with an RR-Net or ETH64</td><td>0 unless changed in IDEDOS</td></tr>
+</table>
+<ul>
+  <li><b>Open .d64/.d71/.d81 and IDE64 .hdd files as folders</b>: IDEDOS can go into disk images
+      and load from them.</li>
+  <li><b>Let IDEDOS save into .hdd files</b>: also save, delete, rename and make folders inside
+      <code>.hdd</code> images, in writable shares. (.d64/.d71/.d81 stay read-only.)</li>
+</ul>
+<p>The USB cable needs the FTDI driver, which Windows normally installs by itself when the
+cable is plugged in.</p>
+
+<h3>Start, and the logs</h3>
+<p><b>Start</b> serves until <b>Stop</b>. While serving, the settings are locked, all but <b>Writable</b>. Each side has its
+own log; <b>All</b> shows both. <b>Start when this program opens</b> makes it start by itself next
+time. <b>Log every request</b> shows everything (for finding problems).</p>
+<p>When a file is closed, the log says how much was loaded or saved, how long it took and how
+fast, for example <code>loaded games/hello.prg: 34,567 bytes in 1.25 s, 27.0 KB/s</code>
+(1 KB = 1024 bytes). The time is counted on the PC, from the open to the close, so it
+leaves out what the C64 does before it opens the file and after it closes it. That makes it
+good for comparing links and settings (USB, Ethernet, RR-Net), but a stopwatch on the C64
+side shows a little more.</p>
+<figure>
+  <img src="manual/serving_all.png" alt="The window while serving, with the log">
+  <figcaption>Serving: an Ultimate copied a game from <code>/pc</code>, and the IDE64 loaded one,
+  then went into <code>games.hdd</code>.</figcaption>
+</figure>
+<p>Settings are saved as you change them.</p>
+
+<h2>3. On the Ultimate</h2>
+<ol>
+  <li>In the Ultimate's configuration menu, open <b>PC Drive Settings</b>.</li>
+  <li>Fill in <b>PC Host</b>: the address the window shows as <i>This PC</i>, with
+      <code>:port</code> after it only if you changed the port from 6510
+      (<code>192.168.0.10:6600</code>). Fill in <b>Password</b> if you set one.</li>
+  <li>In the file browser, <b>PC Drive</b> (<code>/pc</code>) shows the shared folders: browse,
+      run, mount and copy as on a USB stick.</li>
+</ol>
+<p>The Ultimate uses one PC. To use another one, change PC Host; whatever was open or mounted
+from <code>/pc</code> lets go first.</p>
+
+<h2>4. On the IDE64</h2>
+<p>PCLink is a drive of its own; its number is set in the IDEDOS setup (13 in these pictures).
+The usual IDEDOS commands work:</p>
+<table>
+  <tr><td><code>@#13</code></td><td>make 13 the default drive</td></tr>
+  <tr><td><code>@$</code></td><td>directory</td></tr>
+  <tr><td><code>@CD:GAMES</code></td><td>into a folder (or a disk image)</td></tr>
+  <tr><td><code>@CD:&larr;</code></td><td>up one folder (left arrow)</td></tr>
+  <tr><td><code>@CP2</code></td><td>the second shared folder (each share is a partition, in the
+      window's order)</td></tr>
+  <tr><td><code>LOAD"ELITE",13</code></td><td>load</td></tr>
+</table>
+<figure>
+  <img class="c64" src="manual/c64_root.png" alt="IDEDOS directory of the shared folder">
+  <figcaption>The shared folder on drive 13: a folder and two disk images, shown as folders.
+  Capitals don't matter when you type a name: <code>@CD:GAMES</code> finds <code>Games</code>.
+  To see the names as they are on the PC, switch to the lower-case character set (C= and SHIFT).</figcaption>
+</figure>
+<figure>
+  <img class="c64" src="manual/c64_hdd.png" alt="Inside games.hdd">
+  <figcaption>Inside <code>games.hdd</code>, an IDE64 disk image, after <code>@CD:GAMES.HDD</code>.</figcaption>
+</figure>
+<p>IDEDOS's own commands work too, beyond what ideservd answers. Inside a <code>.hdd</code>
+image (with "Let IDEDOS save into .hdd files") they do what they do on the IDE64's own disk; on the
+PC's folders the ones that make sense there:</p>
+<table>
+  <thead><tr><th>Command</th><th>Inside a .hdd</th><th>On the PC</th></tr></thead>
+  <tr><td><code>@R:NEW=OLD</code>, <code>@R/SUB/:NEW=OLD</code></td>
+      <td>rename, or move into another folder of the disk; <code>@R:NEW,S=OLD</code> also
+      changes a file's type</td>
+      <td>the same with the PC file or folder; a disk image keeps its extension</td></tr>
+  <tr><td><code>@L:NAME</code></td><td>lock or unlock (nothing changes in a locked folder)</td>
+      <td>the PC's read-only flag; a read-only folder is locked for IDEDOS too</td></tr>
+  <tr><td><code>@EH:NAME</code></td><td>hide or show</td><td>the PC's hidden flag</td></tr>
+  <tr><td><code>@R-H:HEADER</code></td><td>the folder's header</td><td>-</td></tr>
+  <tr><td><code>@CR:SUB</code></td><td>the folder becomes the partition's root, until PC Drive
+      restarts (as on the IDE64, where only HDINIT ends it)</td><td>-</td></tr>
+  <tr><td><code>@W-1</code>, <code>@W-0</code></td>
+      <td colspan="2">write protect on and off, for this link; a C64 reset doesn't end it</td></tr>
+  <tr><td><code>@T-RA</code></td><td colspan="2">the PC's date and time (also T-RB and T-RD)</td></tr>
+  <tr><td><code>@G-P</code></td><td colspan="2">the partition's number and the share's name</td></tr>
+</table>
+<p>Links inside a <code>.hdd</code> work as on the IDE64's own disk: <code>LOAD"NAME",13</code> or
+<code>@CD:NAME</code> follows a link; <code>OPEN 2,13,2,"NAME,J,W"</code> writes one (the path it
+leads to, such as <code>//GAMES/:ELITE</code>) and <code>"NAME,J"</code> reads it.
+Relative files (REL) don't work over PCLink, with any PC program: IDEDOS keeps the
+<code>P</code> (record) command to itself and doesn't ask the PC for the records.</p>
+
+<h2>5. Options</h2>
+<figure>
+  <img src="manual/options.png" alt="The Options window">
+  <figcaption><b>Options…</b> in the main window.</figcaption>
+</figure>
+<ul>
+  <li><b>Listen on</b>: leave at <i>All network cards</i> unless the PC is on several networks.</li>
+  <li><b>Follow links</b>: off keeps the machines inside the shared folders.</li>
+  <li><b>IDE64 file names</b>: how <code>GAME.PRG</code> on the PC looks to IDEDOS, and what a
+      file saved from the C64 is called on the PC. The first one is what ideservd does.</li>
+  <li><b>Log</b>: how much to log, and how many lines to keep.</li>
+</ul>
+
+<h2>6. If something doesn't work</h2>
+<ul>
+  <li><b>The Ultimate can't connect</b>: check the address and port on the Ultimate, and that
+      Windows let Python on the network (Windows Security, Firewall, "Allow an app").</li>
+  <li><b>"Can't listen on port 6510"</b> when starting: another PC Drive (or another program)
+      already uses that port. Close it, or use another port on both sides.</li>
+  <li><b>The IDE64 status says it is waiting for the USB device</b>: the cable isn't plugged in,
+      or another program has it. In that case the status says "in use by another program": close
+      ideservd, or the other PC Drive window.</li>
+  <li><b>Nothing happens on double-click</b>: look in <code>pcdrive.log</code>, beside the
+      settings (<code>%APPDATA%\PCDrive</code> on Windows), or start it from a command prompt:
+      <code>python pcdrive.pyw</code>.</li>
+</ul>
+
+<h2>7. For IDE64 disk images: checking, repairing, faster saving</h2>
+<p><code>lib\cfs_fsck.py</code> checks an IDE64 disk image (<code>.hdd</code>) or a copy of a
+card, like CFSfsck on the C64:</p>
+<pre>python lib\cfs_fsck.py games.hdd
+python lib\cfs_fsck.py --repair games.hdd      (writes games-repaired.hdd)
+python lib\cfs_fsck.py -l games.hdd            (also how long saves search for space)
+python lib\cfs_fsck.py --optimize games.hdd    (writes games-optimized.hdd)</pre>
+<p>On a big, well-filled disk a save can take seconds before IDEDOS starts
+writing: it reads the bitmap of every full part of the disk between the folder
+and the free space. <code>--optimize</code> moves files so that every part of the
+disk has some free space left, and saves start at once again. Your files, folders
+and names stay as they are. The disk must check clean first.</p>
+<p><code>lib\cfs_image.py games.hdd</code> lists what is on it.</p>
+
+</body>
+</html>
