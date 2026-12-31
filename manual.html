@@ -209,5 +209,27 @@ disk has some free space left, and saves start at once again. Your files, folder
 and names stay as they are. The disk must check clean first.</p>
 <p><code>lib\cfs_image.py games.hdd</code> lists what is on it.</p>
 
+<h2>8. HDD Copy: files in and out of an IDE64 disk image</h2>
+<p>Double-click <code>hddcopy.pyw</code>. The PC's files are on the left; press
+<b>Open disk…</b> on the right and pick the image (<code>ide64.hdd</code>). Select files or
+folders (Ctrl and Shift select several) and press <b>Copy to disk</b> or <b>Copy to PC</b>.
+They go into the folder shown on the other side; folders go with everything in them.
+A double-click opens a folder. A disk with several partitions shows them first, as folders.</p>
+<p><b>Don't change an image that is open elsewhere.</b> Close VICE, and stop PC Drive if it
+serves the image: two programs writing to one disk damage it. Keep a copy of a disk you
+care about.</p>
+<ul>
+  <li><b>Names:</b> <code>game.prg</code> on the PC is <code>GAME</code>, a PRG, on the disk,
+      and back again. A file without an extension has no type on the disk; IDEDOS loads
+      those too. Names longer than 16
+      characters are shortened, and extensions to 3.</li>
+  <li><b>Capitals</b> become shifted letters, as in PC Drive. The tickbox makes them ordinary
+      (unshifted) ones, which are easier to type on the C64.</li>
+  <li><b>A file that is already there</b> is replaced only when you say so, and only once the
+      new one is completely copied. Locked files on the disk are never replaced or deleted.</li>
+  <li><b>Not copied:</b> relative (REL) files and links; the log names them. The
+      <code>%DELETED  FILES%</code> folder is copied only when you select it.</li>
+</ul>
+
 </body>
 </html>

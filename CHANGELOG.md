@@ -3,6 +3,13 @@
 Newest first. "PCLink" is the IDE64 side and "Ultimate" the /pc side. How to
 use it is in manual.html.
 
+## 2026-12-31
+
+- New: **HDD Copy** (`hddcopy.pyw`), a window that copies files and folders
+  between the PC and an IDE64 disk image (`.hdd`), both ways, keeping their
+  dates. It also makes folders and deletes on the disk. See manual.html,
+  chapter 8.
+
 ## 2026-12-23
 
 - The window shows better which shared folders can be written to: a tickbox
