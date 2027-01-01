@@ -26,7 +26,8 @@ Linux systems have the window toolkit in its own package
 
 `ide64imagetool.pyw` is a second program: a window with the PC's files on the left and
 an IDE64 disk image (`ide64.hdd`, CFS 0.11) on the right. It copies files and
-whole folders both ways, and can make folders and delete on the disk. It can
+whole folders both ways, can make folders and delete on the disk, and makes new
+disks. It can
 also download the games and applications of the IDE64 Warez site
 (https://singularcrew.hu/ide64warez/) straight onto the disk, and set up the
 plugins and function keys of the IDE64 file manager. Nothing

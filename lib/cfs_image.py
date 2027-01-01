@@ -125,14 +125,18 @@ def boot_for_partition_copy(read, file_sectors):
             found = True
     if not found:
         return None
-    total = file_sectors + 1
+    return make_boot(file_sectors + 1, b"")
+
+
+def make_boot(total, label):
+    """Sector 0 of an LBA disk of total sectors, as IDEDOS makes it. label: PETSCII."""
     last = total - 1
     boot = bytearray(SECTOR)
     boot[4:8] = _lba_bytes(total)
     boot[8:24] = SIGNATURE
     boot[0x18:0x1C] = _lba_bytes(1)
     boot[0x1C:0x20] = _lba_bytes(last)
-    boot[0x20:0x30] = b" " * 16
+    boot[0x20:0x30] = label.ljust(16)
     rec = 0x1BE  # the PC partition record: type $CF, sector 1 to the end
     boot[rec + 1:rec + 4] = b"\x00\x02\x00"
     boot[rec + 4] = 0xCF

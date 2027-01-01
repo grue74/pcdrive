@@ -242,6 +242,22 @@ care about.</p>
       <code>%DELETED  FILES%</code> folder is copied only when you select it.</li>
 </ul>
 
+<h3>A new disk</h3>
+<p><b>New disk…</b> makes an empty disk image, ready to use, and opens it. Nothing on the C64 is
+needed: it is laid out as the IDE64's own CFSfdisk does it.</p>
+<figure><img src="manual/imagetool_new.png" alt="The size, the partitions, and what fits">
+<figcaption>A new disk, with what would fit on it.</figcaption></figure>
+<ul>
+  <li><b>Size:</b> choose a card, or <i>Other size</i>. The sizes are 2% below the nominal one,
+      because cards differ a little and the image must not be bigger than the card.</li>
+  <li><b>Partitions:</b> one to four, each with a name and a size. One without a size gets the
+      rest.</li>
+  <li><b>What fits on it?</b> Tick what you plan to put there. All games of the IDE64 Warez site
+      take about 73 MB, its applications 8 MB and the whole HVSC 389 MB, folders included
+      (measured in January 2027; they grow slowly). The window for the software also shows how
+      much the ticked entries need and how much is free.</li>
+</ul>
+
 <h3>Check disk</h3>
 <p><b>Check disk…</b> reads the whole disk and shows in a window of its own what it finds and
 what a repair would do. Nothing is changed by a check. An error can mean damaged files, or files

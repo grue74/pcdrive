@@ -30,6 +30,7 @@ except ImportError:  # pragma: no cover - depends on the system
 
 import hdd_check  # noqa: E402
 import hdd_copy  # noqa: E402
+import hdd_new  # noqa: E402
 import hdd_plugins  # noqa: E402
 import ide64warez  # noqa: E402
 import plugingui  # noqa: E402
@@ -208,6 +209,8 @@ class App:
         self.hdd.entry.configure(state="readonly")
         self.open_button = ttk.Button(self.hdd.bar, text="Open disk…", command=self.browse_disk)
         self.open_button.pack(side="left")
+        self.new_button = ttk.Button(self.hdd.bar, text="New disk…", command=self.new_disk)
+        self.new_button.pack(side="left", padx=(4, 0))
         tools = ttk.Frame(self.hdd)
         tools.grid(row=3, column=0, sticky="w", pady=(4, 0))
         self.new_folder = ttk.Button(tools, text="New folder…", command=self.make_folder)
@@ -275,10 +278,20 @@ class App:
         for button, on in ((self.to_disk, writable), (self.new_folder, writable),
                            (self.delete, writable), (self.to_pc, idle and self.disk is not None),
                            (self.open_button, idle), (self.games_button, idle),
+                           (self.new_button, idle),
                            (self.check_button, idle and self.disk is not None), (self.browse, idle),
                            (self.refresh_button, idle), (self.pc.up, idle), (self.hdd.up, idle),
                            (self.cancel_button, not idle)):
             button.state(["!disabled" if on else "disabled"])
+
+    def _free(self):
+        """The bytes free where files would go, or None."""
+        if self.disk is None or self._at_partitions():
+            return None
+        try:
+            return self.disk.folder(self.place).blocks_free() * 256
+        except (OSError, CfsError):
+            return None
 
     def _at_partitions(self):
         return not self.place and len(self.disk.image().partitions) > 1
@@ -383,6 +396,16 @@ class App:
             filetypes=[("IDE64 disks", "*.hdd *.img"), ("All files", "*")])
         if path:
             self.open_disk(path)
+
+    def new_disk(self):
+        """Makes an empty disk image, and opens it."""
+        opened = self.disk.path if self.disk else None
+        window = hdd_new.NewDiskWindow(
+            self.root, os.path.dirname(opened or self.settings["image"]) or self.folder, opened)
+        self.root.wait_window(window.top)
+        if window.result is not None:
+            self.start("Making", "make", *window.result, job_class=hdd_new.NewDiskJob,
+                       done=lambda job: job.path and self.open_disk(job.path))
 
     def open_disk(self, path):
         try:
@@ -543,7 +566,7 @@ class App:
         if self.disk is not None and not self._at_partitions():
             target = self.hdd.path.get()
         window = warez_gui.GamesWindow(self.root, self.settings, target,
-                                       ide64warez.is_root(self.place))
+                                       ide64warez.is_root(self.place), self._free())
         self.root.wait_window(window.top)
         if window.result is not None:
             games, folder, copy, options = window.result

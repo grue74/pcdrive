@@ -15,14 +15,14 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODULES = ("cbm_image", "cfs_fsck", "cfs_image", "functionkeys", "hdd_check", "hdd_copy", "hdd_gui",
-           "hdd_plugins", "hostattrs", "ide64warez", "keysgui", "pcdrive_gui", "pcdrive_server",
+           "hdd_new", "hdd_plugins", "hostattrs", "ide64warez", "keysgui", "pcdrive_gui", "pcdrive_server",
            "pclink", "plugincore", "plugingui", "warez_gui")
 TOP = "ide64imagetool/"
 
 README = """# IDE64 ImageTool
 
 Copies files between a PC and an IDE64 disk image (`ide64.hdd`, CFS 0.11),
-checks and repairs the disk, and downloads the games and applications of the
+makes new disks, checks and repairs the disk, and downloads the games and applications of the
 IDE64 Warez site (https://singularcrew.hu/ide64warez/) straight onto it. It also
 sets up the plugins and function keys of the IDE64 file manager.
 
@@ -54,8 +54,8 @@ Written with Claude Code.
 """
 
 START = """<h1>IDE64 ImageTool</h1>
-<p>Copies files between your PC and an IDE64 disk image (<code>ide64.hdd</code>, CFS 0.11), checks
-and repairs the disk, and downloads games and applications straight onto it. They come from the
+<p>Copies files between your PC and an IDE64 disk image (<code>ide64.hdd</code>, CFS 0.11), makes
+new disks, checks and repairs them, and downloads games and applications straight onto it. They come from the
 IDE64 Warez site, <a href="https://singularcrew.hu/ide64warez/">https://singularcrew.hu/ide64warez/</a>,
 where the releases and their makers are listed. It also sets up the plugins and function keys of
 the IDE64 file manager.</p>

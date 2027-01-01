@@ -44,6 +44,8 @@ from cfs_image import CfsError, CfsWriteError  # noqa: E402
 SITE_URL = "https://singularcrew.hu/ide64warez/"
 LIST_URL = "https://singularcrew.hu/ide64warez/gamez"
 APPS_URL = "https://singularcrew.hu/ide64warez/appz"
+# a zip takes this many times its size on the disk (measured with all of them)
+GROWTH_GAMES, GROWTH_APPS = 1.45, 2.2
 NEW_DAYS = 30  # an entry counts as new this long, or until it is downloaded
 # in the root of a disk or partition they go into these folders, unless told otherwise
 GAMES_FOLDER, APPS_FOLDER = b"IDE64 WAREZ", b"IDE64 APPZ"
@@ -180,6 +182,17 @@ def fetch_list(url=LIST_URL):
 
 def zip_path(folder, game):
     return os.path.join(folder, game.zip_name)
+
+
+def room_needed(games):
+    """About how many bytes games take on the disk, from the sizes in the list."""
+    total = 0
+    for game in games:
+        m = re.match(r"([\d.]+)\s*([KM]?)", game.size)
+        if m and m.group(1).count(".") <= 1 and m.group(1) != ".":
+            total += float(m.group(1)) * {"": 1, "K": 1024, "M": 1 << 20}[m.group(2)] * (
+                GROWTH_APPS if game.group else GROWTH_GAMES)
+    return int(total)
 
 
 def learn(known, games, today=None):

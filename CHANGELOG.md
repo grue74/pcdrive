@@ -16,6 +16,9 @@ use it is in manual.html.
   disk, with the exact names their loaders ask for. When a partition's root is
   open it asks first, and offers the folders `IDE64 WAREZ` and `IDE64 APPZ`.
   It marks what is new on the site since last time.
+- IDE64 ImageTool: **New disk** makes an empty disk image in a choice of sizes,
+  with one to four partitions, and estimates how much room the games, the
+  applications and HVSC take.
 - IDE64 ImageTool: **File manager plugins** makes the config for the plugins of
   the IDE64 file manager and puts both on the disk; it also sets the function
   keys. It saves what it replaces first. This was the separate IDE64 plugin tool.

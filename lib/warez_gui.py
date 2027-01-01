@@ -20,11 +20,16 @@ SECTIONS = {
 TICKED, UNTICKED = "\u2611 ", "\u2610 "  # before the names in the list
 
 
+
+def size_text(size):
+    return "%.1f MB" % (size / (1 << 20)) if size < 10 << 20 else "%d MB" % (size >> 20)
+
+
 class GamesWindow:
     """Modal. result is None, or what a button started: (games, folder of the zips,
     copy?, options for WarezJob). The choices are written into settings."""
 
-    def __init__(self, parent, settings, target, at_root):
+    def __init__(self, parent, settings, target, at_root, free=None):
         self.settings = settings
         self.result = None
         self.games = []
@@ -90,6 +95,7 @@ class GamesWindow:
         ttk.Entry(low, textvariable=self.folder).grid(row=0, column=1, sticky="ew", padx=4)
         ttk.Button(low, text="Browse…", command=self.browse).grid(row=0, column=2)
         self.target, self.at_root = target, at_root
+        self.free = free  # bytes there, when known
         self.goes_to = tk.StringVar()
         ttk.Label(low, textvariable=self.goes_to).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=4)
@@ -235,9 +241,16 @@ class GamesWindow:
         if self.only_new.get() and self.games and not self.rows:
             self.status.set("Nothing new, or nothing new that matches")
         else:
-            self.status.set("%d of %d ticked%s" % (
+            text = "%d of %d ticked%s" % (
                 n, len(self.rows), "" if len(self.rows) == len(self.games)
-                else " (%d in the whole list)" % len(self.games)))
+                else " (%d in the whole list)" % len(self.games))
+            if n:
+                need = ide64warez.room_needed(self.selected())
+                text += ": about %s on the disk" % size_text(need)
+                if self.free is not None:
+                    text += ", which has %s free%s" % (
+                        size_text(self.free), "" if need < self.free else ". They don't all fit!")
+            self.status.set(text)
         self.all_button.configure(text="Untick all" if n and n == len(self.rows) else "Tick all")
         self.get_button.state(["!disabled" if n else "disabled"])
         self.copy_button.state(["!disabled" if n and self.can_copy else "disabled"])
