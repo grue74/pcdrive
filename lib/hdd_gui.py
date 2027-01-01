@@ -42,6 +42,7 @@ def default_settings_path():
 
 def load_settings(path):
     settings = {"image": "", "folder": os.path.expanduser("~"), "plain": False, "split": True,
+                "song_lengths": False,
                 "geometry": ""}
     if not os.path.exists(path):
         path = store_python_copy(path) or path
@@ -197,15 +198,20 @@ class App:
                         text="Split folders of more than %d entries by first letter "
                              "(IDE64 Manager shows no more)" % hdd_copy.SPLIT_LIMIT).grid(
             row=1, column=0, columnspan=2, sticky="w")
+        self.song_lengths = tk.BooleanVar(value=self.settings["song_lengths"])
+        ttk.Checkbutton(bottom, variable=self.song_lengths,
+                        text="HVSC: put the song lengths into the SID files "
+                             "(from its DOCUMENTS folder)").grid(
+            row=2, column=0, columnspan=2, sticky="w")
         self.refresh_button = ttk.Button(bottom, text="Refresh", command=self.refresh)
         self.refresh_button.grid(row=0, column=2, sticky="e")
         root.bind("<F5>", lambda event: self.refresh())
         self.busy = ttk.Progressbar(bottom, mode="indeterminate", length=120)
-        self.busy.grid(row=2, column=0, sticky="w", pady=6)
+        self.busy.grid(row=3, column=0, sticky="w", pady=6)
         self.status = tk.StringVar()
-        ttk.Label(bottom, textvariable=self.status).grid(row=2, column=1, sticky="w", padx=8)
+        ttk.Label(bottom, textvariable=self.status).grid(row=3, column=1, sticky="w", padx=8)
         self.cancel_button = ttk.Button(bottom, text="Cancel", command=self.cancel)
-        self.cancel_button.grid(row=2, column=2, sticky="e")
+        self.cancel_button.grid(row=3, column=2, sticky="e")
 
         log_frame = ttk.Frame(main)
         log_frame.grid(row=2, column=0, columnspan=3, sticky="ew")
@@ -375,7 +381,8 @@ class App:
 
         job = hdd_copy.Job(self.disk, log=lambda text: put(("log", text)), progress=progress,
                            ask=ask, plain=self.plain.get(),
-                           split=hdd_copy.SPLIT_LIMIT if self.split.get() else 0)
+                           split=hdd_copy.SPLIT_LIMIT if self.split.get() else 0,
+                           song_lengths=self.song_lengths.get())
 
         def run():
             started = time.time()
@@ -486,7 +493,8 @@ class App:
             self.error("Something is still being copied or deleted: wait, or press Cancel first.")
             return
         self.settings.update(folder=self.folder, plain=self.plain.get(),
-                             split=self.split.get(), geometry=self.root.geometry())
+                             split=self.split.get(),
+                             song_lengths=self.song_lengths.get(), geometry=self.root.geometry())
         if self.disk is not None:
             self.settings["image"] = self.disk.path
             self.disk.close()

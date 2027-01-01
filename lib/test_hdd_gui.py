@@ -126,11 +126,14 @@ class Window(unittest.TestCase):
         self.assertIsNotNone(self.app.disk)  # the one before stays open
 
     def test_settings_are_kept(self):
+        self.assertFalse(self.app.song_lengths.get())  # off until it is ticked
         self.app.plain.set(True)
+        self.app.song_lengths.set(True)
         self.app.close()
         saved = hdd_gui.load_settings(self.settings)
         self.assertEqual((saved["image"], saved["folder"], saved["plain"]),
                          (self.image, self.pc, True))
+        self.assertTrue(saved["song_lengths"])
 
 
 if __name__ == "__main__":

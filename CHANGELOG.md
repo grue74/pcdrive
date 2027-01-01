@@ -8,8 +8,8 @@ use it is in manual.html.
 - New: **HDD Copy** (`hddcopy.pyw`), a window that copies files and folders
   between the PC and an IDE64 disk image (`.hdd`), both ways, keeping their
   dates. It also makes folders and deletes on the disk, and splits folders of
-  more than 510 entries, the most IDE64 Manager shows. See manual.html,
-  chapter 8.
+  more than 510 entries, the most IDE64 Manager shows. For the HVSC it can put
+  the song lengths into the SID files (a tickbox). See manual.html, chapter 8.
 
 ## 2026-12-23
 

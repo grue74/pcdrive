@@ -23,6 +23,8 @@ full disk or a cancelled copy never costs the old file.
 """
 
 import errno
+import hashlib
+import io
 import os
 import sys
 import threading
@@ -100,6 +102,45 @@ def split_name(name):
     """The folder a file or folder goes into when its folder is split."""
     c = pclink._fold_case(disk_name(name)[0])[0]
     return chr(c) if 0x41 <= c <= 0x5A else "0-9" if 0x30 <= c <= 0x39 else "MISC"
+
+
+# --------------------------------------------------------------------------
+# Song lengths (HVSC)
+# --------------------------------------------------------------------------
+
+SONG_LENGTHS = os.path.join("DOCUMENTS", "Songlengths.md5")  # in the HVSC's folder
+
+
+def load_song_lengths(path):
+    """HVSC's Songlengths.md5: {md5 of the SID file: [length of each song]}."""
+    lengths = {}
+    with open(path, encoding="latin-1") as f:
+        for line in f:
+            md5, equals, times = line.strip().partition("=")
+            if equals and len(md5) == 32:
+                lengths[md5.lower()] = times.split()
+    return lengths
+
+
+def has_length_room(data):
+    """True for a SID file with header version 2, where bytes 122-123 are free. In
+    versions 3 and 4 they are the addresses of the second and third SID chip, and
+    version 1 has music there."""
+    return len(data) > 124 and data[:6] in (b"PSID\0\2", b"RSID\0\2")
+
+
+def with_song_length(data, lengths):
+    """A SID file with the length of its start song in the header, as converted HVSC
+    copies for the IDE64 have it: byte 122 the seconds, byte 123 the minutes, both
+    BCD, fractions dropped. None when the file isn't in lengths."""
+    times = lengths.get(hashlib.md5(data).hexdigest())
+    if not times:
+        return None
+    start = int.from_bytes(data[16:18], "big") - 1
+    minutes, seconds = times[start if 0 <= start < len(times) else 0].split(":")
+    minutes, seconds = min(int(minutes), 99), int(seconds.split(".")[0])
+    bcd = bytes(n // 10 << 4 | n % 10 for n in (seconds, minutes))
+    return data[:122] + bcd + data[124:]
 
 
 # --------------------------------------------------------------------------
@@ -245,13 +286,16 @@ class Job:
     "no", "all" (yes to this and the rest), "none" or "cancel"."""
 
     def __init__(self, disk, log=print, progress=None, ask=None, plain=False,
-                 split=0):
+                 split=0, song_lengths=False):
         self.disk = disk
         self.log = log
         self.progress = progress or (lambda name, done: None)
         self.ask = ask or (lambda name: "no")
         self.plain = plain
         self.split = split  # split folders with more entries than this; 0: never
+        self.song_lengths = song_lengths  # put HVSC's song lengths into SID files
+        self._lengths = {}  # PC folder -> the song lengths for it, or None
+        self.timed = self.untimed = 0  # SID files given a length, and not in the list
         self.cancel = threading.Event()
         self.files = self.errors = self.skipped = self.bytes = 0
         self._always = None  # "all" or "none", once answered
@@ -305,8 +349,14 @@ class Job:
         folder = self.disk.folder(place)
         if not is_folder(folder):
             raise CfsError("Open a partition first: files can't go beside the partitions.")
-        for path in paths:
-            self._in(path, folder)
+        try:
+            for path in paths:
+                self._in(path, folder)
+        finally:
+            if self.timed or self.untimed:
+                self.log("Song lengths put into %d SID files%s" % (
+                    self.timed, "; %d have none in HVSC's list" % self.untimed
+                    if self.untimed else ""))
 
     def _in(self, path, folder):
         self._check()
@@ -376,6 +426,36 @@ class Job:
         self.log("%s has %d entries: split into %d folders by first letter"
                  % (name, len(items), made))
 
+    def _lengths_for(self, folder):
+        """The song lengths of the HVSC a PC folder is in: from the nearest folder
+        upwards with DOCUMENTS/Songlengths.md5, or None."""
+        if folder not in self._lengths:
+            path, parent = os.path.join(folder, SONG_LENGTHS), os.path.dirname(folder)
+            if os.path.isfile(path):
+                found = load_song_lengths(path)
+            elif parent == folder:
+                found = None
+                self.log("Song lengths not added: there is no %s in the folders above"
+                         % SONG_LENGTHS)
+            else:
+                found = self._lengths_for(parent)
+            self._lengths[folder] = found
+        return self._lengths[folder]
+
+    def _timed(self, path, src):
+        """What to copy for an open SID file: itself, or its data with the length."""
+        data = src.read()
+        lengths = self._lengths_for(os.path.dirname(os.path.abspath(path))) \
+            if has_length_room(data) else None
+        if lengths is not None:
+            timed = with_song_length(data, lengths)
+            if timed is None:
+                self.untimed += 1
+            else:
+                self.timed += 1
+                data = timed
+        return io.BytesIO(data)
+
     def _file_in(self, path, name, folder):
         cname, ftype = disk_name(name, plain=self.plain)
         wanted = cname
@@ -400,6 +480,9 @@ class Job:
             while find(folder, temp, b"PRG") is not None:  # left by a copy cut short
                 temp = _numbered(TEMP_NAME, n)
                 n += 1
+            source = src
+            if self.song_lengths and name.lower().endswith(".sid"):
+                source = self._timed(path, src)
             out = folder.create(temp, b"PRG")
             index = out.entry_at
             done = 0
@@ -407,7 +490,7 @@ class Job:
                 try:
                     while True:
                         self._check()
-                        data = src.read(CHUNK)
+                        data = source.read(CHUNK)
                         if not data:
                             break
                         out.write(done, data)

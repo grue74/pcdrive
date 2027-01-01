@@ -6,6 +6,7 @@ changed disk is checked with cfs_fsck.py.
     python test_hdd_copy.py
 """
 
+import hashlib
 import os
 import sys
 import tempfile
@@ -243,6 +244,37 @@ class Copying(unittest.TestCase):
                          {b"A": 1, b"\xc1": 40, b"\xc1-2": 5, b"\xc2": 2, b"0-9": 1,
                           b"\xcd\xc9\xd3\xc3": 1})
         self.assertEqual(self.data(b"REAL", (b"MANY", b"A")), b"a real folder a")
+
+    def test_song_lengths(self):
+        def sid(magic, version, start, fill):
+            return (magic + bytes([0, version]) + bytes(8) + bytes([0, 3, 0, start])
+                    + bytes(104) + b"\0\0" + bytes([fill]) * 300)
+        sids = {"a": sid(b"PSID", 2, 2, 1), "b": sid(b"RSID", 2, 0, 2), "two": sid(b"PSID", 3, 1, 3),
+                "old": sid(b"PSID", 1, 1, 4), "unknown": sid(b"PSID", 2, 1, 5)}
+        for name, data in sids.items():
+            self.put("hvsc/MUSICIANS/X/%s.sid" % name, data)
+        times = {"a": "0:09 12:34.567 1:00", "b": "6:31", "two": "1:11", "old": "2:22"}
+        self.put("hvsc/DOCUMENTS/Songlengths.md5", "".join(
+            ["[Database]\n"] + ["; /%s\n%s=%s\n" % (n, hashlib.md5(sids[n]).hexdigest(), t)
+                                for n, t in times.items()]).encode())
+        music = os.path.join(self.pc, "hvsc", "MUSICIANS")  # the list is beside it
+        job = self.job(song_lengths=True)
+        job.copy_in([music], ())
+        self.assertEqual((job.files, job.errors, job.timed, job.untimed), (5, 0, 2, 1), self.lines)
+        place = tuple(hdd_copy.disk_name(n, folder=True)[0] for n in ("MUSICIANS", "X"))
+        want = dict(sids, a=sids["a"][:122] + b"\x34\x12" + sids["a"][124:],
+                    b=sids["b"][:122] + b"\x31\x06" + sids["b"][124:])
+        for name, data in want.items():
+            self.assertEqual(self.data(name.upper().encode(), place), data, name)
+        self.job(ask=lambda name: "yes").copy_in([music], ())  # not asked for: as they are
+        for name, data in sids.items():
+            self.assertEqual(self.data(name.upper().encode(), place), data, name)
+        self.lines.clear()
+        job = self.job(song_lengths=True)
+        job.copy_in([self.put("loose.sid", sids["a"]), self.put("loose2.sid", sids["b"])], ())
+        self.assertEqual((job.files, job.errors, job.timed), (2, 0, 0))
+        self.assertEqual(len(self.lines), 1, self.lines)  # said once
+        self.assertEqual(self.data(b"LOOSE"), sids["a"])
 
     def test_image_can_be_moved_after_a_job(self):
         self.job().copy_out((), [self.entry(b"FILE03").index], self.out)

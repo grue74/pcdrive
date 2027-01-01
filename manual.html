@@ -229,6 +229,11 @@ care about.</p>
       way to the disk, unless you untick it: the files go into folders <code>A</code> to
       <code>Z</code>, <code>0-9</code> and <code>MISC</code> inside the folder. IDEDOS itself
       allows 1023 entries.</li>
+  <li><b>HVSC song lengths</b> (a tickbox, off at first): SID files get the length of their
+      start song in the header, as in HVSC copies converted for the IDE64. The times come from
+      <code>DOCUMENTS\Songlengths.md5</code> in the HVSC's own folder, so copy from a complete
+      HVSC. The files on the PC aren't changed. 2SID and 3SID files have no room for it and are
+      copied as they are.</li>
   <li><b>A file that is already there</b> is replaced only when you say so, and only once the
       new one is completely copied. Locked files on the disk are never replaced or deleted.</li>
   <li><b>Not copied:</b> relative (REL) files and links; the log names them. The
