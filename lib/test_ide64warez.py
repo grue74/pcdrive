@@ -257,6 +257,42 @@ class Site(unittest.TestCase):
         games[0].new = True  # the site says so
         self.assertEqual(new(later), [games[0].zip_name, games[4].zip_name])
 
+    def ticks(self, window):
+        """Everything is ticked at first; one click, the filter, the button."""
+        def button():
+            return str(window.all_button.cget("text"))
+
+        self.assertEqual((len(window.selected()), button()), (5, "Untick all"))
+        first = window.tree.get_children()[0]
+        end = time.time() + 2
+        while window.tree.winfo_height() < 50 and time.time() < end:
+            window.top.update()
+            time.sleep(0.01)
+        if window.tree.winfo_height() >= 50:
+            x, y, w, h = window.tree.bbox(first, "size")
+            window.tree.event_generate("<Button-1>", x=x + 3, y=y + 3)
+        else:  # a hidden Windows session (ssh) draws no windows: nothing to click on
+            with mock.patch.object(window.tree, "identify_region", lambda x, y: "cell"), \
+                    mock.patch.object(window.tree, "identify_row", lambda y: first):
+                window._click(mock.Mock(state=0))
+        self.assertEqual((len(window.selected()), button()), (4, "Tick all"))
+        self.assertTrue(window.tree.item(first, "text").startswith("\u2610"))
+        window.filter.set("loose")  # only what is in sight counts
+        self.assertEqual((len(window.selected()), button()), (2, "Untick all"))
+        window.all_button.invoke()
+        self.assertEqual((window.selected(), button()), ([], "Tick all"))
+        self.assertTrue(window.get_button.instate(["disabled"]))
+        window.filter.set("")
+        self.assertEqual(len(window.selected()), 2)  # the ticks are remembered
+        window.section.set("Applications")
+        window.load()
+        self.assertEqual(button(), "Untick all")
+        window.section.set("Games")
+        window.load()
+        self.assertEqual(len(window.selected()), 2)
+        window.all_button.invoke()
+        self.assertEqual((len(window.selected()), button()), (5, "Untick all"))
+
     def test_the_window_shows_what_is_new(self):
         try:
             import tkinter as tk
@@ -268,6 +304,8 @@ class Site(unittest.TestCase):
         settings = {"games_folder": self.folder, "games_by_letter": False,
                     "apps_folder": self.folder, "apps_by_group": True}
         apps_url = self.url.replace("gamez", "appz")
+
+        root.update()  # a window of an undrawn parent isn't drawn either
 
         def opened():
             window = warez_gui.GamesWindow(root, settings, "/Main", False)
@@ -290,6 +328,10 @@ class Site(unittest.TestCase):
             window.only_new.set(True)
             window.load()
             self.assertEqual([g.zip_name for g in window.selected()], ["Fresh.zip"])
+            window.only_new.set(False)
+            window.section.set("Games")
+            window.load()
+            self.ticks(window)
             window.top.destroy()
 
     def test_the_window_asks_about_the_root(self):

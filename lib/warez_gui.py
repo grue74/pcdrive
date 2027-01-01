@@ -17,6 +17,7 @@ SECTIONS = {
     "Games": ("LIST_URL", "games_folder", "games_by_letter", "Put the games into folders A to Z"),
     "Applications": ("APPS_URL", "apps_folder", "apps_by_group",
                      "Put the applications into folders by kind (Assembler, Basic, …)")}
+TICKED, UNTICKED = "\u2611 ", "\u2610 "  # before the names in the list
 
 
 class GamesWindow:
@@ -28,6 +29,7 @@ class GamesWindow:
         self.result = None
         self.games = []
         self.rows = {}
+        self.unticked = set()  # (section, zip name); everything else is ticked
         self.queue = queue.Queue()
         self.top = top = tk.Toplevel(parent)
         top.title("IDE64 software from singularcrew.hu")
@@ -57,7 +59,8 @@ class GamesWindow:
         self.only_new = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text="Only new ones", variable=self.only_new,
                         command=self.show).grid(row=0, column=2, padx=4)
-        ttk.Button(bar, text="Select all", command=self.select_all).grid(row=0, column=3)
+        self.all_button = ttk.Button(bar, text="Untick all", command=self.tick_all)
+        self.all_button.grid(row=0, column=3)
 
         box = ttk.Frame(top, padding=(8, 0))
         box.grid(row=1, column=0, sticky="nsew")
@@ -74,8 +77,10 @@ class GamesWindow:
         self.tree.configure(yscrollcommand=scroll.set)
         self.tree.grid(row=0, column=0, sticky="nsew")
         scroll.grid(row=0, column=1, sticky="ns")
-        self.tree.bind("<<TreeviewSelect>>", lambda event: self._count())
-        self.tree.bind("<Control-a>", lambda event: self.select_all() or "break")
+        self.tree.bind("<Button-1>", self._click)
+        self.tree.bind("<space>", lambda event: self.toggle(self.tree.selection()) or "break")
+        self.tree.bind("<Control-a>", lambda event: self.tree.selection_set(
+            self.tree.get_children()) or "break")
 
         low = ttk.Frame(top, padding=8)
         low.grid(row=2, column=0, sticky="ew")
@@ -175,7 +180,7 @@ class GamesWindow:
         self.show()
 
     def show(self):
-        """The games that match the filter, all selected."""
+        """The games that match the filter."""
         words = self.filter.get().lower().split()
         self.tree.delete(*self.tree.get_children())
         self.rows = {}
@@ -188,27 +193,52 @@ class GamesWindow:
             text = " ".join((game.title, game.publisher, game.by, game.group, "new" if new else ""))
             if all(w in text.lower() for w in words):
                 here = os.path.exists(ide64warez.zip_path(folder, game))
-                item = self.tree.insert("", "end", text=game.title, values=(
+                item = self.tree.insert("", "end", text=self._mark(game) + game.title, values=(
                     ("%s: %s" % (game.group, game.publisher)) if game.group else game.publisher,
                     game.size, game.by,
                     "yes" if here else "new!" if new else ""))
                 self.rows[item] = game
-        self.select_all()
         self._count()
 
-    def select_all(self):
-        self.tree.selection_set(self.tree.get_children())
+    def _key(self, game):
+        return self.section.get(), game.zip_name
+
+    def _mark(self, game):
+        return UNTICKED if self._key(game) in self.unticked else TICKED
+
+    def _click(self, event):
+        # with Shift or Ctrl a click picks rows, for the space bar
+        if not event.state & 5 and self.tree.identify_region(event.x, event.y) in ("tree", "cell"):
+            self.toggle([self.tree.identify_row(event.y)])
+
+    def toggle(self, items):
+        self._tick(items, lambda game: self._key(game) in self.unticked)
+
+    def tick_all(self):
+        """Ticks the games in sight, or unticks them when all are ticked."""
+        on = len(self.selected()) < len(self.rows)
+        self._tick(self.rows, lambda game: on)
+
+    def _tick(self, items, wanted):
+        for item in items:
+            game = self.rows[item]
+            (self.unticked.discard if wanted(game) else self.unticked.add)(self._key(game))
+            self.tree.item(item, text=self._mark(game) + game.title)
+        self._count()
 
     def selected(self):
-        chosen = set(self.tree.selection())
-        return [game for item, game in self.rows.items() if item in chosen]
+        """The ticked games in sight: what the filter hides is not taken."""
+        return [game for game in self.rows.values() if self._key(game) not in self.unticked]
 
     def _count(self):
         n = len(self.selected())
         if self.only_new.get() and self.games and not self.rows:
             self.status.set("Nothing new, or nothing new that matches")
         else:
-            self.status.set("%d of %d selected" % (n, len(self.games)))
+            self.status.set("%d of %d ticked%s" % (
+                n, len(self.rows), "" if len(self.rows) == len(self.games)
+                else " (%d in the whole list)" % len(self.games)))
+        self.all_button.configure(text="Untick all" if n and n == len(self.rows) else "Tick all")
         self.get_button.state(["!disabled" if n else "disabled"])
         self.copy_button.state(["!disabled" if n and self.can_copy else "disabled"])
 
