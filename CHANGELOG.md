@@ -5,14 +5,17 @@ use it is in manual.html.
 
 ## 2026-12-31
 
-- New: **HDD Copy** (`hddcopy.pyw`), a window that copies files and folders
+- New: **IDE64 ImageTool** (`ide64imagetool.pyw`), a window that copies files and folders
   between the PC and an IDE64 disk image (`.hdd`), both ways, keeping their
   dates. It also makes folders and deletes on the disk, and splits folders of
   more than 510 entries, the most IDE64 Manager shows. For the HVSC it can put
   the song lengths into the SID files (a tickbox). See manual.html, chapter 8.
-- HDD Copy: **Get IDE64 games** downloads games from the IDE64 Warez site
+- IDE64 ImageTool: **Get IDE64 software** downloads games and applications from the
+  IDE64 Warez site
   (singularcrew.hu/ide64warez) and puts each in a folder of its own on the
   disk, with the exact names their loaders ask for.
+- IDE64 ImageTool: **Check disk** finds problems of an IDE64 disk, shows them in
+  a log window with what a repair would do, and repairs the disk or a copy.
 
 ## 2026-12-23
 

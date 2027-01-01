@@ -209,8 +209,8 @@ disk has some free space left, and saves start at once again. Your files, folder
 and names stay as they are. The disk must check clean first.</p>
 <p><code>lib\cfs_image.py games.hdd</code> lists what is on it.</p>
 
-<h2>8. HDD Copy: files in and out of an IDE64 disk image</h2>
-<p>Double-click <code>hddcopy.pyw</code>. The PC's files are on the left; press
+<h2>8. IDE64 ImageTool: work with IDE64 disk images</h2>
+<p>Double-click <code>ide64imagetool.pyw</code>. The PC's files are on the left; press
 <b>Open disk…</b> on the right and pick the image (<code>ide64.hdd</code>). Select files or
 folders (Ctrl and Shift select several) and press <b>Copy to disk</b> or <b>Copy to PC</b>.
 They go into the folder shown on the other side; folders go with everything in them.
@@ -240,12 +240,29 @@ care about.</p>
       <code>%DELETED  FILES%</code> folder is copied only when you select it.</li>
 </ul>
 
-<h3>Get IDE64 games</h3>
-<p>Open the folder on the disk where the games should go, then press <b>Get IDE64 games…</b>.
-The window lists the games of the
-<a href="https://singularcrew.hu/ide64warez/gamez">IDE64 Warez site</a>, all selected; type in
+<h3>Check disk</h3>
+<p><b>Check disk…</b> reads the whole disk and shows in a window of its own what it finds and
+what a repair would do. Nothing is changed by a check. An error can mean damaged files, or files
+that the next save damages; a warning is lost space; a note is nothing to worry about.</p>
+<ul>
+  <li><b>Repair a copy…</b> leaves the disk as it is and writes a repaired copy beside it.</li>
+  <li><b>Repair this disk…</b> changes the disk itself. Keep a copy first: what is badly damaged
+      is cut or removed.</li>
+  <li><b>Save log…</b> writes what the window shows into a text file.</li>
+</ul>
+<p>It is the same check as <code>lib\cfs_fsck.py</code> (chapter 7), which also has
+<code>--optimize</code>.</p>
+
+<h3>Get IDE64 software</h3>
+<p>Open the folder on the disk where it should go, then press <b>Get IDE64 software…</b>.
+The window lists the games
+or the applications of the <a href="https://singularcrew.hu/ide64warez/">IDE64 Warez site</a>,
+all selected; type in
 <b>Find</b> or click to pick some. <b>Download and copy to disk</b> does the rest.</p>
 <ul>
+  <li>Applications go into folders by kind (Assembler, Basic, Communication and so on), unless
+      you untick it. IDE64 Manager's plugins are in <code>Plugins</code>: copy the ones you want
+      into the manager's own plugin folder.</li>
   <li>Each game gets a folder of its own. A game whose folder is on the disk already is left
       alone, so your high scores and saved games stay. To get a game again, delete its folder
       first.</li>

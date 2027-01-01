@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Copies files and folders between a PC and an IDE64 disk image (ide64.hdd).
 
-This is the part of HDD Copy without a window: hdd_gui.py is the window. The
+This is the part of IDE64 ImageTool without a window: hdd_gui.py is the window. The
 disk itself is read and written by cfs_image.py; names are converted as PC Drive
 does over PCLink (pclink.py), "dot" style:
 

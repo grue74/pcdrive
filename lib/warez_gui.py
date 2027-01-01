@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The games window of HDD Copy: the list of the IDE64 Warez site, to pick the
-games that go to the disk. ide64warez.py downloads and unpacks them."""
+"""The software window of IDE64 ImageTool: the games and applications of the IDE64 Warez
+site, to pick what goes to the disk. ide64warez.py downloads and unpacks it."""
 
 import os
 import queue
@@ -11,9 +11,16 @@ from tkinter import filedialog, messagebox, ttk
 import ide64warez
 
 
+# section: (address, settings key of the zips' folder, settings key and text of the tickbox)
+SECTIONS = {
+    "Games": ("LIST_URL", "games_folder", "games_by_letter", "Put the games into folders A to Z"),
+    "Applications": ("APPS_URL", "apps_folder", "apps_by_group",
+                     "Put the applications into folders by kind (Assembler, Basic, …)")}
+
+
 class GamesWindow:
-    """Modal. result is None, or (games, copy?) once a button started something; the
-    choices are written into settings."""
+    """Modal. result is None, or what a button started: (games, folder of the zips,
+    copy?, options for WarezJob). The choices are written into settings."""
 
     def __init__(self, parent, settings, target):
         self.settings = settings
@@ -22,7 +29,7 @@ class GamesWindow:
         self.rows = {}
         self.queue = queue.Queue()
         self.top = top = tk.Toplevel(parent)
-        top.title("IDE64 games from singularcrew.hu")
+        top.title("IDE64 software from singularcrew.hu")
         top.transient(parent)
         top.columnconfigure(0, weight=1)
         top.rowconfigure(1, weight=1)
@@ -30,9 +37,18 @@ class GamesWindow:
         bar = ttk.Frame(top, padding=8)
         bar.grid(row=0, column=0, sticky="ew")
         bar.columnconfigure(1, weight=1)
-        ttk.Label(bar, text="Find:").grid(row=0, column=0)
+        self.section = tk.StringVar(value="Games")
+        kinds = ttk.Frame(bar)
+        kinds.grid(row=0, column=0, padx=(0, 12))
+        for name in SECTIONS:
+            ttk.Radiobutton(kinds, text=name, value=name, variable=self.section,
+                            command=self.load).pack(side="left", padx=2)
+        find = ttk.Frame(bar)
+        find.grid(row=0, column=1, sticky="ew")
+        find.columnconfigure(1, weight=1)
+        ttk.Label(find, text="Find:").grid(row=0, column=0)
         self.filter = tk.StringVar()
-        ttk.Entry(bar, textvariable=self.filter).grid(row=0, column=1, sticky="ew", padx=4)
+        ttk.Entry(find, textvariable=self.filter).grid(row=0, column=1, sticky="ew", padx=4)
         self.filter.trace_add("write", lambda *args: self.show())
         ttk.Button(bar, text="Select all", command=self.select_all).grid(row=0, column=2)
 
@@ -42,7 +58,7 @@ class GamesWindow:
         box.rowconfigure(0, weight=1)
         self.tree = ttk.Treeview(box, columns=("publisher", "size", "by", "pc"), height=20,
                                  selectmode="extended")
-        for column, text, width in (("#0", "Game", 220), ("publisher", "Publisher", 230),
+        for column, text, width in (("#0", "Name", 220), ("publisher", "Publisher, or what it is", 260),
                                     ("size", "Size", 60), ("by", "IDE64 version by", 180),
                                     ("pc", "On this PC", 80)):
             self.tree.heading(column, text=text, anchor="w")
@@ -58,20 +74,19 @@ class GamesWindow:
         low.grid(row=2, column=0, sticky="ew")
         low.columnconfigure(1, weight=1)
         ttk.Label(low, text="Keep the zips in:").grid(row=0, column=0, sticky="w")
-        self.folder = tk.StringVar(value=settings["games_folder"])
+        self.folder = tk.StringVar()
         ttk.Entry(low, textvariable=self.folder).grid(row=0, column=1, sticky="ew", padx=4)
         ttk.Button(low, text="Browse…", command=self.browse).grid(row=0, column=2)
         ttk.Label(low, text="Copy to: " + (target or "no disk folder is open")).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=4)
-        self.by_letter = tk.BooleanVar(value=settings["games_by_letter"])
-        ttk.Checkbutton(low, variable=self.by_letter,
-                        text="Put the games into folders A to Z").grid(
-            row=2, column=0, columnspan=3, sticky="w")
+        self.sorted = tk.BooleanVar()
+        self.sort_box = ttk.Checkbutton(low, variable=self.sorted)
+        self.sort_box.grid(row=2, column=0, columnspan=3, sticky="w")
         self.update = tk.BooleanVar(value=False)
         ttk.Checkbutton(low, variable=self.update,
                         text="Ask the site for newer versions of the zips that are here").grid(
             row=3, column=0, columnspan=3, sticky="w")
-        self.status = tk.StringVar(value="Getting the list…")
+        self.status = tk.StringVar()
         ttk.Label(low, textvariable=self.status).grid(row=4, column=0, columnspan=3, sticky="w",
                                                       pady=4)
         row = ttk.Frame(low)
@@ -83,25 +98,41 @@ class GamesWindow:
         self.get_button.pack(side="left", padx=2)
         ttk.Button(row, text="Close", command=top.destroy).pack(side="left", padx=2)
         self.can_copy = target is not None
-        self._count()
-        self.status.set("Getting the list…")
         top.bind("<Escape>", lambda event: top.destroy())
-
-        threading.Thread(target=self._fetch, daemon=True).start()
+        self.lists = {}  # section -> its games, once read
+        self.load()
         self._poll()
         top.grab_set()
 
-    def _fetch(self):
+    def load(self):
+        """Shows the chosen section; its list is read from the site the first time."""
+        section = self.section.get()
+        address, folder, tick, text = SECTIONS[section]
+        self.folder.set(self.settings[folder])
+        self.sorted.set(self.settings[tick])
+        self.sort_box.configure(text=text)
+        self.games = self.lists.get(section, [])
+        self.show()
+        if section not in self.lists:
+            self.status.set("Getting the list…")
+            threading.Thread(target=self._fetch, args=(section, getattr(ide64warez, address)),
+                             daemon=True).start()
+
+    def _fetch(self, section, url):
         try:
-            self.queue.put(ide64warez.fetch_list())
+            self.queue.put((section, ide64warez.fetch_list(url)))
         except Exception as exc:  # no network, or the site is down: shown in the window
-            self.queue.put(exc)
+            self.queue.put((section, exc))
 
     def _poll(self):
+        self.top.after(80, self._poll)
         try:
-            got = self.queue.get_nowait()
+            section, got = self.queue.get_nowait()
         except queue.Empty:
-            self.timer = self.top.after(80, self._poll)
+            return
+        if not isinstance(got, Exception):
+            self.lists[section] = got
+        if section != self.section.get():
             return
         if isinstance(got, Exception):
             self.status.set("The list could not be read: %s" % got)
@@ -116,11 +147,12 @@ class GamesWindow:
         self.rows = {}
         folder = self.folder.get()
         for game in self.games:
-            text = " ".join((game.title, game.publisher, game.by, "new" if game.new else ""))
+            text = " ".join((game.title, game.publisher, game.by, game.group, "new" if game.new else ""))
             if all(w in text.lower() for w in words):
                 here = os.path.exists(ide64warez.zip_path(folder, game))
                 item = self.tree.insert("", "end", text=game.title, values=(
-                    game.publisher, game.size, game.by,
+                    ("%s: %s" % (game.group, game.publisher)) if game.group else game.publisher,
+                    game.size, game.by,
                     "yes" if here else "new!" if game.new else ""))
                 self.rows[item] = game
         self.select_all()
@@ -135,7 +167,7 @@ class GamesWindow:
 
     def _count(self):
         n = len(self.selected())
-        self.status.set("%d of %d games selected" % (n, len(self.games)))
+        self.status.set("%d of %d selected" % (n, len(self.games)))
         self.get_button.state(["!disabled" if n else "disabled"])
         self.copy_button.state(["!disabled" if n and self.can_copy else "disabled"])
 
@@ -148,9 +180,12 @@ class GamesWindow:
     def done(self, copy):
         folder = self.folder.get().strip()
         if not os.path.isabs(folder):
-            messagebox.showerror("HDD Copy", "Give a whole folder path for the zips.",
+            messagebox.showerror("IDE64 ImageTool", "Give a whole folder path for the zips.",
                                  parent=self.top)
             return
-        self.settings.update(games_folder=folder, games_by_letter=self.by_letter.get())
-        self.result = self.selected(), copy, self.update.get()
+        _, folder_key, tick, _ = SECTIONS[self.section.get()]
+        self.settings.update({folder_key: folder, tick: self.sorted.get()})
+        option = "by_letter" if tick == "games_by_letter" else "by_group"
+        self.result = self.selected(), folder, copy, {option: self.sorted.get(),
+                                                      "update": self.update.get()}
         self.top.destroy()

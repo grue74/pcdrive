@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Tests for hdd_gui.py: the HDD Copy window. Needs a display (it opens a real
+"""Tests for hdd_gui.py: the IDE64 ImageTool window. Needs a display (it opens a real
 window); without one the tests are skipped.
 
     python test_hdd_gui.py
 """
 
+import gc
 import os
 import sys
 import tempfile
@@ -18,6 +19,8 @@ sys.path.insert(0, HERE)
 
 import tkinter as tk  # noqa: E402
 
+import cfs_fsck  # noqa: E402
+import cfs_image  # noqa: E402
 import hdd_copy  # noqa: E402
 import hdd_gui  # noqa: E402
 from test_cfs_image import demo_image, read  # noqa: E402
@@ -55,6 +58,8 @@ class Window(unittest.TestCase):
             self.root.destroy()
         except tk.TclError:
             pass  # closed by the test
+        self.app = self.root = None
+        gc.collect()  # tkinter's objects must go in this thread, not in a later job's
         remove_tree(self.tmp)
 
     def select(self, pane, *names):
@@ -119,6 +124,96 @@ class Window(unittest.TestCase):
             app.remove()
         self.wait()
         self.assertFalse({"made", "big"} & set(self.names(app.hdd)))
+
+    def damage(self):
+        """Marks a sector in use as free: the next save would overwrite it."""
+        image = cfs_image.Image(self.image)
+        part = image.partitions[0]
+        bitmap, bit = image._bitmap_of(part, part.root)
+        raw = bytearray(image.sector(bitmap))
+        raw[bit >> 3] |= 0x80 >> (bit & 7)
+        image.write_sector(bitmap, raw)
+        image.close()
+
+    def check(self):
+        self.app.check_disk()
+        self.wait()
+        return self.app.checker
+
+    def problems(self, path):
+        return [x for x in cfs_fsck.Fsck(path).run() if x.level != "INFO"]
+
+    def test_check_a_good_disk(self):
+        window = self.check()
+        text = window.text.get("1.0", "end")
+        self.assertIn("0 errors, 0 warnings", text)
+        self.assertIn("nothing to repair", text)
+        self.assertTrue(window.buttons["repair"].instate(["disabled"]))
+        window.layout.set(True)
+        window.show()
+        self.assertIn("free space:", window.text.get("1.0", "end"))
+        log = os.path.join(self.tmp, "log.txt")
+        with mock.patch.object(hdd_gui.filedialog, "asksaveasfilename", lambda **kw: log):
+            window.save()
+        self.assertIn(b"free space:", read(log))
+        window.close()
+
+    def test_repair_a_copy_then_the_disk(self):
+        self.damage()
+        window = self.check()
+        text = window.text.get("1.0", "end")
+        self.assertIn("marked free", text)
+        self.assertIn("What a repair would do:", text)
+        before, copy = read(self.image), os.path.join(self.tmp, "copy.hdd")
+        with mock.patch.object(hdd_gui.filedialog, "asksaveasfilename", lambda **kw: copy):
+            window.repair_copy()
+        self.wait()
+        self.assertEqual(self.problems(copy), [])
+        self.assertEqual(read(self.image), before)
+        self.assertIn("1 repairs made", window.text.get("1.0", "end"))
+        window.check()
+        self.wait()
+        with mock.patch.object(hdd_gui.messagebox, "askyesno", lambda *a, **k: False):
+            window.repair_disk()
+        self.assertEqual(read(self.image), before)
+        with mock.patch.object(hdd_gui.messagebox, "askyesno", lambda *a, **k: True):
+            window.repair_disk()
+        self.wait()
+        self.assertEqual(self.problems(self.image), [])
+        self.assertIn("nothing to repair", window.text.get("1.0", "end"))
+        self.assertIn("file03", self.names(self.app.hdd))  # the disk is open as before
+        window.close()
+        self.assertEqual(self.errors, [])
+
+    def test_cancelled_copy_is_removed(self):
+        self.damage()
+        window = self.check()
+        copy = os.path.join(self.tmp, "copy.hdd")
+        with mock.patch.object(hdd_gui.filedialog, "asksaveasfilename", lambda **kw: copy), \
+                mock.patch.object(hdd_gui.hdd_check, "CHUNK", 4096):
+            window.repair_copy()
+            self.app.cancel()
+            self.wait()
+        self.assertFalse(os.path.exists(copy))
+        window.close()
+
+    def test_copy_that_cannot_be_written(self):
+        self.damage()
+        window = self.check()
+        copy = os.path.join(self.tmp, "folder.hdd")
+        os.makedirs(copy)
+        with mock.patch.object(hdd_gui.filedialog, "asksaveasfilename", lambda **kw: copy):
+            window.repair_copy()
+        self.wait()
+        self.assertTrue(os.path.isdir(copy))
+        self.assertIn("Error:", window.text.get("1.0", "end"))
+        window.close()
+
+    def test_settings_of_hdd_copy_are_taken_over(self):
+        folder = os.path.join(self.tmp, "old")
+        hdd_gui.save_settings(os.path.join(folder, "hddcopy.json"), {"image": "x.hdd"})
+        self.assertEqual(hdd_gui.load_settings(os.path.join(folder, "ide64imagetool.json"))["image"],
+                         "x.hdd")
 
     def test_not_a_disk(self):
         self.app.open_disk(os.path.join(self.pc, "new.prg"))

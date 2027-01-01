@@ -407,6 +407,7 @@ class PartitionCheck:
                             % (path, self.folder_paths[first]))
                 self.plan_folder_twice(first, path, ref, parent, name)
             return
+        self.fsck.tick(path)
         self.folder_paths[first] = path
         self.folder_refs[first] = (ref, parent, name)
         self.folders += 1
@@ -752,10 +753,12 @@ class PartitionCheck:
 
 
 class Fsck:
-    def __init__(self, path, collect=False):
+    def __init__(self, path, collect=False, tick=None):
         """collect: also list every file's data sectors (PartitionCheck.collect),
-        for the optimizer; some 40 MB on an 8 GB disk."""
+        for the optimizer; some 40 MB on an 8 GB disk. tick(path): called for each
+        folder; it can stop the check with an exception."""
         self.path = path
+        self.tick = tick or (lambda path: None)
         self.collect = collect
         self.disk = Disk(path)
         self.findings = []
@@ -848,9 +851,10 @@ class Repair:
     """Makes the repairs Fsck plans, in rounds, on the image file at path (which is
     changed: make a copy first, as main() does)."""
 
-    def __init__(self, path, log=None):
+    def __init__(self, path, log=None, tick=None):
         self.path = path
         self.log = log or (lambda line: None)
+        self.tick = tick  # for the checks between the rounds (Fsck)
         self.done = []  # (round, partition number, Fix)
         self.findings = None
         self.stuck = False  # a round planned what the one before had made
@@ -859,7 +863,7 @@ class Repair:
         """Repairs until a check plans nothing; returns that check's findings."""
         previous = None
         for number in range(1, rounds + 1):
-            f = Fsck(self.path)
+            f = Fsck(self.path, tick=self.tick)
             self.findings = f.run()
             plan = f.plan()
             if not plan:
@@ -880,7 +884,7 @@ class Repair:
                 image.flush()
             finally:
                 image.close()
-        f = Fsck(self.path)
+        f = Fsck(self.path, tick=self.tick)
         self.findings = f.run()
         self.stuck = bool(f.plan())
         return self.findings
@@ -1279,31 +1283,38 @@ def layout(p):
     return "\n".join(lines)
 
 
-def print_report(path, f, findings, args):
+def report_lines(path, f, findings, every=False, with_layout=False):
+    """The report of a check, as lines. every: all problems, not ten of each kind."""
     d = f.disk
     # no boot sector: the file starts with the partition table, and its addresses
     # count from one sector before the file (the card from its sector 1 on)
-    print("%s: CFS 0.11, %s, %d sectors (%.1f MB)%s" % (
+    lines = ["%s: CFS 0.11, %s, %d sectors (%.1f MB)%s" % (
         path, "LBA" if d.lba else "CHS", d.total, d.total * SECTOR / 1e6,
-        ", no boot sector" if d.skew else ""))
+        ", no boot sector" if d.skew else "")]
     for p in f.partitions:
-        print("partition %d %r: sectors %d-%d, %d folders, %d files, %d data sectors, "
-              "%d sectors free"
-              % (p.number + 1, show(p.name), p.start, p.end - 1, p.folders, p.files, p.data,
-                 p.free_bits))
-        if args.layout:
-            print(layout(p))
+        lines.append("partition %d %r: sectors %d-%d, %d folders, %d files, %d data sectors, "
+                     "%d sectors free"
+                     % (p.number + 1, show(p.name), p.start, p.end - 1, p.folders, p.files, p.data,
+                        p.free_bits))
+        if with_layout:
+            lines.append(layout(p))
     shown = {}
     for x in findings:
         key = (x.partition, x.kind)
         shown[key] = shown.get(key, 0) + 1
-        if args.verbose or shown[key] <= 10:
-            print(x)
+        if every or shown[key] <= 10:
+            lines.append(str(x))
         elif shown[key] == 11:
-            print("        ... more of these (-v shows all)")
+            lines.append("        ... more of these (-v shows all)")
     counts = {lv: sum(1 for x in findings if x.level == lv) for lv in (ERROR, WARNING, INFO)}
-    print("%d errors, %d warnings, %d notes" % (counts[ERROR], counts[WARNING], counts[INFO]))
-    return 1 if counts[ERROR] or counts[WARNING] else 0
+    lines.append("%d errors, %d warnings, %d notes"
+                 % (counts[ERROR], counts[WARNING], counts[INFO]))
+    return lines
+
+
+def print_report(path, f, findings, args):
+    print("\n".join(report_lines(path, f, findings, args.verbose, args.layout)))
+    return 1 if any(x.level in (ERROR, WARNING) for x in findings) else 0
 
 
 def repaired_name(path, what="repaired"):

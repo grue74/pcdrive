@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Downloads the games of the IDE64 Warez site (https://singularcrew.hu/ide64warez/gamez)
-and puts them on an IDE64 disk, each in a folder of its own. warez_gui.py is the
-window for it.
+"""Downloads the games and applications of the IDE64 Warez site
+(https://singularcrew.hu/ide64warez/) and puts them on an IDE64 disk, each in a
+folder of its own. warez_gui.py is the window for it. "Game" means both here.
 
 The zips are kept in a folder on the PC, and a game that is there is not
 downloaded again. They are unpacked straight into the disk image: on the way
@@ -12,11 +12,12 @@ ideservd), not as in hdd_copy.disk_name:
 
 - "level 1,prg" is LEVEL 1, type PRG; dots belong to the name;
 - "level 1" and "level 1," are PRGs too;
-- "level 1.prg" (.seq, .usr, .txt) is LEVEL 1 with that type. The loaders in the
+- "level 1.prg" (and the others in DOT_TYPES) is LEVEL 1 with that type. The loaders in the
   zips that have such names ask for them without the .prg.
 
 A zip that holds only a disk or tape image (.d64, .t64) and some text is unpacked
-once more: the files in the image go to the disk.
+once more: the files in the image go to the disk, in a folder per image when there
+are several.
 """
 
 import errno
@@ -40,12 +41,15 @@ import pclink  # noqa: E402
 from cfs_image import CfsError, CfsWriteError  # noqa: E402
 
 LIST_URL = "https://singularcrew.hu/ide64warez/gamez"
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; HDD-Copy)"}
+APPS_URL = "https://singularcrew.hu/ide64warez/appz"
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; IDE64-ImageTool)"}
 PAUSE = 0.2  # seconds between two downloads: the site is somebody's own server
 TIMEOUT = 30
 MAX_ZIP = 64 << 20
 MAX_FILE = 16 << 20  # unpacked; the C64's files are far smaller
 TEXTS = (".txt", ",txt", ".nfo", ".pdf", ".diz")
+# extensions that are a type; any other dot is part of the name ("unzip v2.15")
+DOT_TYPES = ("prg", "seq", "usr", "txt", "d64", "d71", "d81", "t64", "shi", "gif", "jpg")
 SHORT_TYPES = {b"P": b"PRG", b"S": b"SEQ", b"U": b"USR"}
 
 
@@ -54,13 +58,15 @@ SHORT_TYPES = {b"P": b"PRG", b"S": b"SEQ", b"U": b"USR"}
 # --------------------------------------------------------------------------
 
 class Game:
-    def __init__(self, title, url, publisher="", size="", by="", new=False):
+    def __init__(self, title, url, publisher="", size="", by="", new=False, group=""):
         self.title = title
         self.url = url
         self.publisher = publisher
         self.size = size
         self.by = by
         self.new = new
+        self.twin = None  # its folder, when another game in the list has the same title
+        self.group = group  # the kind of an application: Assembler, Basic, ...
         self.zip_name = re.sub(r"[^\w.+\-() !&',]", "_",
                                urllib.parse.unquote(url.rsplit("/", 1)[-1])).lstrip(".")
 
@@ -74,10 +80,14 @@ class _Table(html.parser.HTMLParser):
     def __init__(self):
         html.parser.HTMLParser.__init__(self)
         self.rows = []
-        self.cells = self.link = None
+        self.cells = self.link = self.heading = None
+        self.group = ""
 
     def handle_starttag(self, tag, attrs):
-        if tag == "tr":
+        if tag == "h2":
+            self._end()
+            self.heading = ""
+        elif tag == "tr":
             self._end()
             self.cells, self.link = [], None
         elif tag == "td" and self.cells is not None:
@@ -90,14 +100,20 @@ class _Table(html.parser.HTMLParser):
     def handle_endtag(self, tag):
         if tag == "table":
             self._end()
+        elif tag == "h2" and self.heading is not None:  # "...Assembler...", "...All..."
+            self.group, self.heading = self.heading.strip(" ."), None
+            if self.group == "All":
+                self.group = ""
 
     def handle_data(self, data):
-        if self.cells:
+        if self.heading is not None:
+            self.heading += data
+        elif self.cells:
             self.cells[-1] += data
 
     def _end(self):
         if self.cells and self.link:
-            self.rows.append((self.link, [" ".join(c.replace("\xad", "").split())
+            self.rows.append((self.link, self.group, [" ".join(c.replace("\xad", "").split())
                                           for c in self.cells]))
         self.cells = None
 
@@ -109,7 +125,7 @@ def parse_list(page, base=LIST_URL):
     table.close()
     table._end()
     games, seen, names = [], set(), set()
-    for link, cells in table.rows:
+    for link, group, cells in table.rows:
         url = urllib.parse.urljoin(base, link)
         here, there = urllib.parse.urlsplit(base), urllib.parse.urlsplit(url)
         if (there.scheme, there.netloc) != (here.scheme, here.netloc) \
@@ -118,7 +134,7 @@ def parse_list(page, base=LIST_URL):
         seen.add(url)
         cells += [""] * (4 - len(cells))
         size = cells[2].replace("_New!_", "").strip()
-        game = Game(cells[0], url, cells[1], size, cells[3], "_New!_" in cells[2])
+        game = Game(cells[0], url, cells[1], size, cells[3], "_New!_" in cells[2], group)
         # The_Running_Man.zip and The_running_man.zip are two games, and one file on Windows
         stem, n = os.path.splitext(game.zip_name)[0], 2
         while game.zip_name.lower() in names:
@@ -126,6 +142,16 @@ def parse_list(page, base=LIST_URL):
             n += 1
         names.add(game.zip_name.lower())
         games.append(game)
+    titles = [game.title.lower() for game in games]
+    taken = set()
+    for game in games:
+        if titles.count(game.title.lower()) > 1:
+            title = os.path.splitext(game.zip_name)[0].replace("_", " ")
+            first, n = hdd_copy.disk_name(title, folder=True)[0], 1
+            game.twin = first
+            while pclink._fold_case(game.twin) in taken:
+                game.twin, n = hdd_copy._numbered(first, n), n + 1
+            taken.add(pclink._fold_case(game.twin))
     return games
 
 
@@ -139,7 +165,7 @@ def fetch_list(url=LIST_URL):
     with _get(url) as r:
         games = parse_list(r.read(MAX_ZIP).decode("utf-8", "replace"), url)
     if not games:
-        raise ValueError("there are no games on %s: has the page changed?" % url)
+        raise ValueError("there is nothing to download on %s: has the page changed?" % url)
     return games
 
 
@@ -217,7 +243,7 @@ def zip_member_name(name):
     else:
         base, ext = os.path.splitext(name)
         ftype = ext[1:]
-        if not base or ftype.lower() not in ("prg", "seq", "usr", "txt"):
+        if not base or ftype.lower() not in DOT_TYPES:
             base, ftype = name, ""
     # cut, not shortened: a C64 cuts a longer name it asks for in the same way
     base = bytes(0xA4 if c in b"*?:=,\0" else c for c in _petscii(base or name)[:16])
@@ -293,11 +319,14 @@ def image_files(name, data):
 def members(files, z):
     """What goes to the disk: [(folders, shown name, name, type, size, key, source)]."""
     only_images = all(image_kind(n) or n.lower().endswith(TEXTS) for _, n, _ in files)
+    several = sum(image_kind(n) is not None for _, n, _ in files) > 1
     out = []
     for parts, name, info in files:
         if info.file_size > MAX_FILE:
             raise CfsError("%s is too big" % name)
         if only_images and image_kind(name):
+            if several:
+                parts += (name[:-4],)
             for k, (cname, ftype, data) in enumerate(image_files(name, z.read(info))):
                 cname = bytes(0xA4 if c in b"*?:=,\0" else c for c in cname) or b"\xa4"
                 out.append((parts, hdd_copy.disk_text(cname), cname, ftype, len(data),
@@ -310,7 +339,14 @@ def members(files, z):
 
 
 def folder_name(game, inner):
-    """A game's folder: the zip's own when its name fits, else the title."""
+    """A game's folder: the zip's own when its name fits, else the title. Two games of
+    one title go by the names of their zips, and the 17 plugins whose folder is
+    "plugins" by their titles. It mustn't depend on what else is picked: the folder
+    tells whether the game is there."""
+    if game.twin:
+        return game.twin
+    if inner and inner.lower() == "plugins":
+        inner = None
     if inner and len(inner) <= 16:
         return hdd_copy.disk_name(inner, folder=True)[0]
     return hdd_copy.disk_name(game.title, folder=True)[0]
@@ -323,6 +359,7 @@ class WarezJob(hdd_copy.Job):
 
     def __init__(self, disk, **options):
         self.by_letter = options.pop("by_letter", False)
+        self.by_group = options.pop("by_group", False)
         self.update = options.pop("update", False)
         hdd_copy.Job.__init__(self, disk, **options)
         self.games = self.there = self.downloaded = 0
@@ -358,20 +395,20 @@ class WarezJob(hdd_copy.Job):
                     good.append(game)  # the older one
             if asked and self.cancel.wait(PAUSE):
                 raise hdd_copy.Cancelled()
-        self.log("%d games downloaded, %d were here already"
+        self.log("%d downloaded, %d were here already"
                  % (self.downloaded, len(good) - self.downloaded))
         return good
 
     def _copy_games(self, games, folder, place):
         target = self.disk.folder(place)
         if not hdd_copy.is_folder(target):
-            raise CfsError("Open a partition first: games can't go beside the partitions.")
+            raise CfsError("Open a partition first: nothing can go beside the partitions.")
         present = {e.name for e in target.entries()}
         for game in games:
             self._check()
             if not self.by_letter and len(present) + self.games >= hdd_copy.SPLIT_LIMIT:
                 self.by_letter = True
-                self.log("The folder has %d entries: more games go into folders by first letter"
+                self.log("The folder has %d entries: the rest go into folders by first letter"
                          % hdd_copy.SPLIT_LIMIT)
             try:
                 self._game(game, zip_path(folder, game), target)
@@ -379,7 +416,7 @@ class WarezJob(hdd_copy.Job):
                 self._failed(game.title, exc)
             except (OSError, CfsError, ValueError) as exc:
                 self._failed(game.title, exc)
-        self.log("%d games copied, %d were on the disk already" % (self.games, self.there))
+        self.log("%d copied, %d were on the disk already" % (self.games, self.there))
 
     def _sub(self, folder, cname):
         entry = hdd_copy.find(folder, cname, b"DIR")
@@ -399,12 +436,20 @@ class WarezJob(hdd_copy.Job):
                 n += 1
             letter = hdd_copy.disk_name(hdd_copy.split_name(hdd_copy.disk_text(cname)),
                                         folder=True)[0]
-            drawer = hdd_copy.find(target, letter, b"DIR")
-            for place in (target, drawer and hdd_copy.sub_folder(target, drawer)):
-                if place and hdd_copy.find(place, cname, b"DIR") is not None:
-                    self.there += 1
-                    return
-            parent = self._sub(target, letter) if self.by_letter else target
+            drawers = [letter]
+            if game.group:
+                drawers.insert(0, hdd_copy.disk_name(game.group, folder=True)[0])
+            places = [target]
+            for drawer in drawers:
+                entry = hdd_copy.find(target, drawer, b"DIR")
+                if entry is not None:
+                    places.append(hdd_copy.sub_folder(target, entry))
+            if any(hdd_copy.find(place, cname, b"DIR") is not None for place in places):
+                self.there += 1
+                return
+            parent = target
+            if self.by_group and game.group or self.by_letter:
+                parent = self._sub(target, drawers[0 if self.by_group else -1])
             newest = max(tuple(i.date_time) for _, _, i in files)
             try:
                 files = members(files, z)

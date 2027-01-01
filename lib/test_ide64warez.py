@@ -79,10 +79,18 @@ class Site(unittest.TestCase):
             "Tape.zip": zipped({"tape.t64": t64([(b"!TAPE", b"\x01\x08tape"), (b"T,1", b"\0\1x")]),
                                 "readme.txt": b"8"})}
         titles = ["One", "A Loose Game", "Another Loose", "Pirates!", "Tape"]
-        self.page = "<table><tr><th>menu</table><table>" + "".join(
+        self.apps = {"asm.zip": zipped({"asm,prg": b"a"}), "two.zip": zipped(
+            {"one side.t64": t64([(b"!A", b"\1\x08a")]), "two side.t64": t64([(b"!A", b"\1\x08b")])}),
+            "disk.zip": zipped({"boot,prg": b"c", "geos.d64": b"kept as it is"})}
+        self.page = "<table><tr><th>menu</table><h2>...All...</h2><table>" + "".join(
             ROW % (i, name, title, "<br><strong>_New!_</strong>" if i == 1 else "")
-            for i, (name, title) in enumerate(zip(self.zips, titles))) + (
+            for i, (name, title) in enumerate(zip(list(self.zips), titles))) + (
             '<tr><td><a href="http://elsewhere.example/x.zip">X</a><td>n<td>1<td>m</table>')
+        self.apps_page = "".join("<h2>...%s...</h2><table>%s</table>" % (kind, ROW % (9, name, name, ""))
+                                 for kind, name in zip(("Assembler", "Misc", "Operating System"),
+                                                       self.apps)) + (
+            '<h2>...Misc...</h2><table><tr><td><a href="//c64os.com/">OS</a><td>n<td>-<td>m</table>')
+        self.zips.update(self.apps)
         self.asked = []
         self.changed = CHANGED
         test = self
@@ -91,7 +99,8 @@ class Site(unittest.TestCase):
             def do_GET(self):
                 name = self.path.rsplit("/", 1)[-1]
                 test.asked.append(name)
-                data = test.page.encode() if name == "gamez" else test.zips.get(name)
+                data = {"gamez": test.page.encode(), "appz": test.apps_page.encode()}.get(
+                    name, test.zips.get(name))
                 if data is None:
                     self.send_error(404)
                     return
@@ -149,6 +158,7 @@ class Site(unittest.TestCase):
                          ["One", "A Loose Game", "Another Loose", "Pirates!", "Tape"])
         self.assertEqual((games[1].publisher, games[1].size, games[1].by, games[1].new),
                          ("Somebody", "1 K", "Me/Us", True))
+        self.assertEqual({g.group for g in games}, {""})
         self.assertEqual([g.zip_name for g in games],
                          ["One.zip", "Loose.zip", "loose-2.zip", "Pirates!.zip", "Tape.zip"])
         self.assertTrue(all(g.url.startswith(self.url[:-5] + "site/Games/") for g in games))
@@ -173,6 +183,44 @@ class Site(unittest.TestCase):
             self.assertEqual((job.games, job.there, job.downloaded), (0, 5, 0), self.lines)
         self.assertEqual(self.asked, ["gamez", "gamez"])
         self.assertEqual(self.tree(), before)
+
+    def test_applications(self):
+        apps = warez.fetch_list(self.url.replace("gamez", "appz"))
+        self.assertEqual([(a.zip_name, a.group) for a in apps], [
+            ("asm.zip", "Assembler"), ("two.zip", "Misc"), ("disk.zip", "Operating System")])
+        job = self.run_job(apps, by_group=True)
+        self.assertEqual((job.games, job.errors), (3, 0), self.lines)
+        tree = self.tree()
+        del tree[b"INNER", b"PRG"]
+        misc = (hdd_copy.disk_name("Misc", True)[0], b"TWO.ZIP")
+        system = (hdd_copy.disk_name("Operating System", True)[0], b"DISK.ZIP")
+        self.assertEqual(tree, {
+            (hdd_copy.disk_name("Assembler", True)[0], b"ASM.ZIP", b"ASM", b"PRG"): b"a",
+            misc + (b"ONE SIDE", b"!A", b"PRG"): b"\1\x08a",
+            misc + (b"TWO SIDE", b"!A", b"PRG"): b"\1\x08b",
+            system + (b"BOOT", b"PRG"): b"c", system + (b"GEOS", b"D64"): b"kept as it is"})
+        self.assertEqual(self.run_job(apps).there, 3)  # found in the folders by kind
+
+    def test_two_games_of_one_title(self):
+        self.page = self.page.replace("Another Loose", "A Loose Game")
+        games = warez.fetch_list(self.url)
+        for picked in (games[2:3], games[1:2], games[1:3]):  # one at a time, then both
+            job = self.run_job(picked)
+        self.assertEqual((job.games, job.there), (0, 2))
+        self.assertEqual({e.name for e in self.disk.folder((b"SUB",)).entries()},
+                         {b"INNER", b"\xccOOSE", b"LOOSE-2"})
+
+    def test_twins_whose_names_shorten_alike(self):
+        page = "<table>%s</table>" % "".join(
+            ROW % (n, name, "Poker", "") for n, name in enumerate(("Hollywood_Poker_Pro.zip",
+                                                                   "HollywoodPokerPro.zip")))
+        names = [warez.folder_name(g, None) for g in warez.parse_list(page)]
+        self.assertEqual(len(set(names)), 2)
+
+    def test_plugins_go_by_their_titles(self):
+        self.zips["One.zip"] = zipped({"plugins/x,prg": b"1"})
+        self.run_job(warez.fetch_list(self.url)[:1])
+        self.assertEqual(self.tree()[b"\xcfNE", b"X", b"PRG"], b"1")
 
     def test_newer_zips(self):
         games = warez.fetch_list(self.url)
@@ -233,6 +281,16 @@ class Site(unittest.TestCase):
             if not window.games:
                 root.after(50, drive, window)
                 return
+            if window.section.get() == "Games" and not seen:
+                seen.append(len(window.selected()))
+                window.section.set("Applications")
+                window.load()
+                root.after(50, drive, window)
+                return
+            if window.section.get() == "Applications":
+                seen.append(len(window.selected()))
+                window.section.set("Games")
+                window.load()
             window.filter.set("loose")
             seen.extend(g.title for g in window.selected())
             window.copy_button.invoke()
@@ -245,14 +303,14 @@ class Site(unittest.TestCase):
             return window
 
         with mock.patch.object(warez, "LIST_URL", self.url), \
-                mock.patch.object(warez, "fetch_list", lambda f=warez.fetch_list: f(self.url)), \
+                mock.patch.object(warez, "APPS_URL", self.url.replace("gamez", "appz")), \
                 mock.patch.object(warez_gui, "GamesWindow", opened):
             app.get_games()
             end = time.time() + 20
             while app.job is not None and time.time() < end:
                 root.update()
                 time.sleep(0.01)
-        self.assertEqual(seen, ["A Loose Game", "Another Loose"])
+        self.assertEqual(seen, [5, 3, "A Loose Game", "Another Loose"])
         self.assertEqual({r[1] for r in app.hdd.rows.values()},
                          {"inner", "A Loose Game", "Another Loose"})
         app.disk.close()

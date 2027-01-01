@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""HDD Copy window: copy files between this PC and an IDE64 disk image (.hdd).
+"""IDE64 ImageTool window: copy files between this PC and an IDE64 disk image (.hdd).
 
 The PC's files are on the left, the disk's on the right. The copying itself is in
 hdd_copy.py and runs in a thread of its own.
@@ -8,7 +8,7 @@ hdd_copy.py and runs in a thread of its own.
     hdd_gui.py                  open the window, with the last disk
     hdd_gui.py ide64.hdd        open it with this disk
 
-Settings are kept in hddcopy.json, beside PC Drive's own settings.
+Settings are kept in ide64imagetool.json, beside PC Drive's own settings.
 """
 
 import argparse
@@ -27,6 +27,7 @@ try:
 except ImportError:  # pragma: no cover - depends on the system
     sys.exit("hdd_gui needs tkinter. On Debian or Ubuntu: sudo apt install python3-tk")
 
+import hdd_check  # noqa: E402
 import hdd_copy  # noqa: E402
 import ide64warez  # noqa: E402
 import warez_gui  # noqa: E402
@@ -34,22 +35,25 @@ from cfs_image import CfsError  # noqa: E402
 from pcdrive_gui import default_settings_path as pcdrive_settings_path  # noqa: E402
 from pcdrive_gui import human_bytes, save_settings, store_python_copy  # noqa: E402
 
-APP_NAME = "HDD Copy"
+APP_NAME = "IDE64 ImageTool"
 MAX_LOG_LINES = 5000
 
 
 def default_settings_path():
-    return os.path.join(os.path.dirname(pcdrive_settings_path()), "hddcopy.json")
+    return os.path.join(os.path.dirname(pcdrive_settings_path()), "ide64imagetool.json")
 
 
 def load_settings(path):
     settings = {"image": "", "folder": os.path.expanduser("~"), "plain": False, "split": True,
                 "song_lengths": False,
                 "games_folder": os.path.join(os.path.expanduser("~"), "Downloads", "IDE64 games"),
-                "games_by_letter": False,
+                "games_by_letter": False, "apps_by_group": True,
+                "apps_folder": os.path.join(os.path.expanduser("~"), "Downloads", "IDE64 apps"),
                 "geometry": ""}
     if not os.path.exists(path):
-        path = store_python_copy(path) or path
+        # the program was called HDD Copy at first
+        old = os.path.join(os.path.dirname(path), "hddcopy.json")
+        path = store_python_copy(path) or (old if os.path.exists(old) else path)
     try:
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
@@ -137,6 +141,8 @@ class App:
         self.folder = self.settings["folder"]
         self.job = None
         self.job_info = None  # what the job is doing, for the status line
+        self.job_done = None
+        self.checker = None  # the disk check's window
         self.queue = queue.Queue()  # from the job's thread
         root.title(APP_NAME)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -188,7 +194,9 @@ class App:
         self.new_folder.pack(side="left")
         self.delete = ttk.Button(tools, text="Delete…", command=self.remove)
         self.delete.pack(side="left", padx=4)
-        self.games_button = ttk.Button(tools, text="Get IDE64 games…", command=self.get_games)
+        self.check_button = ttk.Button(tools, text="Check disk…", command=self.check_disk)
+        self.check_button.pack(side="left", padx=(0, 4))
+        self.games_button = ttk.Button(tools, text="Get IDE64 software…", command=self.get_games)
         self.games_button.pack(side="left")
 
         bottom = ttk.Frame(main)
@@ -248,7 +256,8 @@ class App:
         writable = idle and self.disk is not None and not self._at_partitions()
         for button, on in ((self.to_disk, writable), (self.new_folder, writable),
                            (self.delete, writable), (self.to_pc, idle and self.disk is not None),
-                           (self.open_button, idle), (self.games_button, idle), (self.browse, idle),
+                           (self.open_button, idle), (self.games_button, idle),
+                           (self.check_button, idle and self.disk is not None), (self.browse, idle),
                            (self.refresh_button, idle), (self.pc.up, idle), (self.hdd.up, idle),
                            (self.cancel_button, not idle)):
             button.state(["!disabled" if on else "disabled"])
@@ -371,9 +380,13 @@ class App:
 
     # --- jobs ---
 
-    def start(self, verb, method, *args, job_class=hdd_copy.Job, **options):
-        """Runs a Job's method in a thread; _poll shows how it goes."""
+    def start(self, verb, method, *args, job_class=hdd_copy.Job, log=None, done=None, **options):
+        """Runs a Job's method in a thread; _poll shows how it goes. log gets its lines
+        instead of the log below, and done the job when it has ended."""
         put = self.queue.put
+
+        def tell(text):
+            put(("log", text, log))
 
         def ask(name):
             answer = queue.Queue()
@@ -383,9 +396,9 @@ class App:
         latest = {"text": ""}
 
         def progress(name, done):
-            latest["text"] = "%s %s%s" % (verb or "Games:", name, "  (%s)" % human_bytes(done) if done else "")
+            latest["text"] = "%s %s%s" % (verb or "Getting", name, "  (%s)" % human_bytes(done) if done else "")
 
-        job = job_class(self.disk, log=lambda text: put(("log", text)), progress=progress,
+        job = job_class(self.disk, log=tell, progress=progress,
                            ask=ask, plain=self.plain.get(),
                            split=hdd_copy.SPLIT_LIMIT if self.split.get() else 0,
                            song_lengths=self.song_lengths.get(), **options)
@@ -396,9 +409,10 @@ class App:
                 getattr(job, method)(*args)
             except Exception as exc:  # shown, whatever it is
                 job.errors += 1
-                put(("log", "Error: %s" % hdd_copy.error_text(exc)))
+                tell("Error: %s" % hdd_copy.error_text(exc))
             put(("done", job, time.time() - started))
 
+        self.job_done = done
         self.job, self.job_info = job, latest
         self._buttons()
         self.busy.start(20)
@@ -414,15 +428,24 @@ class App:
             self.timer = self.root.after(80, self._poll)
         if self.job is not None:
             self.status.set(self.job_info["text"])
+            if self.job_done is not None and self.checker.alive():
+                self.checker.status.set(self.job_info["text"][:70])
+        elif self.checker is not None and self.checker.alive():
+            self.checker.status.set("")
 
     def _message(self, kind, what, more=None):
         if kind == "log":
-            self.log(what)
+            (more or self.log)(what)
         elif kind == "ask":
             more.put(self.ask_replace(what))
         elif kind == "done":
             self.busy.stop()
             self.job = self.job_info = None
+            if self.job_done is not None:
+                self.status.set("Cancelled" if what.cancel.is_set() else "Done")
+                self.refresh()
+                self.job_done(what)
+                return
             text = "%d files" % what.files
             if what.bytes:
                 text += ", %s in %.1f s" % (human_bytes(what.bytes), more)
@@ -476,18 +499,21 @@ class App:
             return
         self.start("Copying", "copy_out", self.place, indexes, self.folder)
 
+    def check_disk(self):
+        if self.job is None and self.disk is not None:
+            self.checker = hdd_check.CheckWindow(self)
+
     def get_games(self):
-        """The games of the IDE64 Warez site, into the folder open on the right."""
+        """Games and applications of the IDE64 Warez site, into the folder open on the right."""
         target = None
         if self.disk is not None and not self._at_partitions():
             target = self.hdd.path.get()
         window = warez_gui.GamesWindow(self.root, self.settings, target)
         self.root.wait_window(window.top)
         if window.result is not None:
-            games, copy, update = window.result
-            self.start("", "run", games, self.settings["games_folder"],
-                       self.place if copy else None, job_class=ide64warez.WarezJob,
-                       by_letter=self.settings["games_by_letter"], update=update)
+            games, folder, copy, options = window.result
+            self.start("", "run", games, folder, self.place if copy else None,
+                       job_class=ide64warez.WarezJob, **options)
 
     def make_folder(self):
         name = simpledialog.askstring(APP_NAME, "Name of the new folder on the disk:",
