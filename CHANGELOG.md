@@ -3,7 +3,7 @@
 Newest first. "PCLink" is the IDE64 side and "Ultimate" the /pc side. How to
 use it is in manual.html.
 
-## 2026-12-31
+## 2027-01-01
 
 - New: **IDE64 ImageTool** (`ide64imagetool.pyw`), a window that copies files and folders
   between the PC and an IDE64 disk image (`.hdd`), both ways, keeping their
