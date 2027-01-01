@@ -6,6 +6,7 @@ nothing is asked from the real site.
     python test_ide64warez.py
 """
 
+import datetime
 import gc
 import http.server
 import io
@@ -232,6 +233,64 @@ class Site(unittest.TestCase):
         self.assertIn(b"ASM.ZIP", {e.name for e in self.disk.folder(()).entries()})
         self.assertEqual([warez.is_root(p) for p in ((), (2,), (2, b"A"), (b"A",))],
                          [True, True, False, False])
+
+    def test_what_is_new(self):
+        day = datetime.date(2027, 1, 1)
+        later = day + datetime.timedelta(days=10)
+        games = warez.fetch_list(self.url)
+        for game in games:
+            game.new = False
+        known = {}
+        warez.learn(known, games[:3], day)
+
+        def new(today):
+            return [g.zip_name for g in games if warez.is_new(known, g, self.folder, today)]
+        self.assertEqual(new(day), [])  # the first list: nothing to compare with
+        warez.learn(known, games, later)
+        self.assertEqual(new(later), [g.zip_name for g in games[3:]])
+        warez.learn(known, games[:1], later)  # a shorter list forgets nothing
+        warez.learn(known, games, later + datetime.timedelta(days=1))
+        self.assertEqual(new(later + datetime.timedelta(days=30)), new(later))
+        self.assertEqual(new(later + datetime.timedelta(days=31)), [])
+        self.run_job(games[3:4], place=None)  # downloaded: not new any more
+        self.assertEqual(new(later), [games[4].zip_name])
+        games[0].new = True  # the site says so
+        self.assertEqual(new(later), [games[0].zip_name, games[4].zip_name])
+
+    def test_the_window_shows_what_is_new(self):
+        try:
+            import tkinter as tk
+            import warez_gui
+            root = tk.Tk()
+        except (ImportError, tk.TclError):
+            self.skipTest("no display")
+        self.addCleanup(root.destroy)
+        settings = {"games_folder": self.folder, "games_by_letter": False,
+                    "apps_folder": self.folder, "apps_by_group": True}
+        apps_url = self.url.replace("gamez", "appz")
+
+        def opened():
+            window = warez_gui.GamesWindow(root, settings, "/Main", False)
+            end = time.time() + 10
+            while len(window.lists) < 2 and time.time() < end:
+                root.update()
+                time.sleep(0.01)
+            return window, [str(b.cget("text")) for b in window.section_buttons.values()]
+
+        with mock.patch.object(warez, "LIST_URL", self.url), \
+                mock.patch.object(warez, "APPS_URL", apps_url):
+            window, texts = opened()
+            self.assertEqual(texts, ["Games (1 new)", "Applications"])  # marked by the site
+            window.top.destroy()
+            self.apps_page += "<h2>...Misc...</h2><table>%s</table>" % (
+                ROW % (9, "Fresh.zip", "Fresh", ""))
+            window, texts = opened()
+            self.assertEqual(texts, ["Games (1 new)", "Applications (1 new)"])
+            window.section.set("Applications")
+            window.only_new.set(True)
+            window.load()
+            self.assertEqual([g.zip_name for g in window.selected()], ["Fresh.zip"])
+            window.top.destroy()
 
     def test_the_window_asks_about_the_root(self):
         try:

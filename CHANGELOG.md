@@ -15,6 +15,7 @@ use it is in manual.html.
   (singularcrew.hu/ide64warez) and puts each in a folder of its own on the
   disk, with the exact names their loaders ask for. When a partition's root is
   open it asks first, and offers the folders `IDE64 WAREZ` and `IDE64 APPZ`.
+  It marks what is new on the site since last time.
 - IDE64 ImageTool: **Check disk** finds problems of an IDE64 disk, shows them in
   a log window with what a repair would do, and repairs the disk or a copy.
 

@@ -48,6 +48,7 @@ def load_settings(path):
                 "song_lengths": False,
                 "games_folder": os.path.join(os.path.expanduser("~"), "Downloads", "IDE64 games"),
                 "games_by_letter": False, "apps_by_group": True,
+                "known_software": {},  # section -> what ide64warez.learn() notes
                 "apps_folder": os.path.join(os.path.expanduser("~"), "Downloads", "IDE64 apps"),
                 "geometry": ""}
     if not os.path.exists(path):

@@ -41,9 +41,12 @@ class GamesWindow:
         self.section = tk.StringVar(value="Games")
         kinds = ttk.Frame(bar)
         kinds.grid(row=0, column=0, padx=(0, 12))
+        self.section_buttons = {}
         for name in SECTIONS:
-            ttk.Radiobutton(kinds, text=name, value=name, variable=self.section,
-                            command=self.load).pack(side="left", padx=2)
+            button = ttk.Radiobutton(kinds, text=name, value=name, variable=self.section,
+                                     command=self.load)
+            button.pack(side="left", padx=2)
+            self.section_buttons[name] = button
         find = ttk.Frame(bar)
         find.grid(row=0, column=1, sticky="ew")
         find.columnconfigure(1, weight=1)
@@ -51,7 +54,10 @@ class GamesWindow:
         self.filter = tk.StringVar()
         ttk.Entry(find, textvariable=self.filter).grid(row=0, column=1, sticky="ew", padx=4)
         self.filter.trace_add("write", lambda *args: self.show())
-        ttk.Button(bar, text="Select all", command=self.select_all).grid(row=0, column=2)
+        self.only_new = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text="Only new ones", variable=self.only_new,
+                        command=self.show).grid(row=0, column=2, padx=4)
+        ttk.Button(bar, text="Select all", command=self.select_all).grid(row=0, column=3)
 
         box = ttk.Frame(top, padding=(8, 0))
         box.grid(row=1, column=0, sticky="nsew")
@@ -103,14 +109,18 @@ class GamesWindow:
         self.can_copy = target is not None
         top.bind("<Escape>", lambda event: top.destroy())
         self.lists = {}  # section -> its games, once read
+        self.fetching = set()
         self.load()
+        for name in SECTIONS:  # the other one too, to tell what is new there
+            self._get(name)
         self._poll()
+        top.bind("<Destroy>", lambda event: event.widget is top and top.after_cancel(self.timer))
         top.grab_set()
 
     def load(self):
         """Shows the chosen section; its list is read from the site the first time."""
         section = self.section.get()
-        address, folder, tick, text = SECTIONS[section]
+        _, folder, tick, text = SECTIONS[section]
         self.folder.set(self.settings[folder])
         self.sorted.set(self.settings[tick])
         self.sort_box.configure(text=text)
@@ -123,8 +133,18 @@ class GamesWindow:
         self.show()
         if section not in self.lists:
             self.status.set("Getting the list…")
-            threading.Thread(target=self._fetch, args=(section, getattr(ide64warez, address)),
-                             daemon=True).start()
+            self._get(section)
+
+    def _get(self, section):
+        if section not in self.lists and section not in self.fetching:
+            self.fetching.add(section)
+            url = getattr(ide64warez, SECTIONS[section][0])
+            threading.Thread(target=self._fetch, args=(section, url), daemon=True).start()
+
+    def _is_new(self, section, game):
+        here = section == self.section.get()
+        folder = self.folder.get() if here else self.settings[SECTIONS[section][1]]
+        return ide64warez.is_new(self.settings["known_software"][section], game, folder)
 
     def _fetch(self, section, url):
         try:
@@ -133,13 +153,19 @@ class GamesWindow:
             self.queue.put((section, exc))
 
     def _poll(self):
-        self.top.after(80, self._poll)
+        self.timer = self.top.after(80, self._poll)
         try:
             section, got = self.queue.get_nowait()
         except queue.Empty:
             return
+        self.fetching.discard(section)
         if not isinstance(got, Exception):
             self.lists[section] = got
+            known = self.settings.setdefault("known_software", {})
+            ide64warez.learn(known.setdefault(section, {}), got)
+            n = sum(self._is_new(section, game) for game in got)
+            self.section_buttons[section].configure(
+                text="%s (%d new)" % (section, n) if n else section)
         if section != self.section.get():
             return
         if isinstance(got, Exception):
@@ -154,14 +180,18 @@ class GamesWindow:
         self.tree.delete(*self.tree.get_children())
         self.rows = {}
         folder = self.folder.get()
+        section = self.section.get()
         for game in self.games:
-            text = " ".join((game.title, game.publisher, game.by, game.group, "new" if game.new else ""))
+            new = self._is_new(section, game)
+            if self.only_new.get() and not new:
+                continue
+            text = " ".join((game.title, game.publisher, game.by, game.group, "new" if new else ""))
             if all(w in text.lower() for w in words):
                 here = os.path.exists(ide64warez.zip_path(folder, game))
                 item = self.tree.insert("", "end", text=game.title, values=(
                     ("%s: %s" % (game.group, game.publisher)) if game.group else game.publisher,
                     game.size, game.by,
-                    "yes" if here else "new!" if game.new else ""))
+                    "yes" if here else "new!" if new else ""))
                 self.rows[item] = game
         self.select_all()
         self._count()
@@ -175,7 +205,10 @@ class GamesWindow:
 
     def _count(self):
         n = len(self.selected())
-        self.status.set("%d of %d selected" % (n, len(self.games)))
+        if self.only_new.get() and self.games and not self.rows:
+            self.status.set("Nothing new, or nothing new that matches")
+        else:
+            self.status.set("%d of %d selected" % (n, len(self.games)))
         self.get_button.state(["!disabled" if n else "disabled"])
         self.copy_button.state(["!disabled" if n and self.can_copy else "disabled"])
 

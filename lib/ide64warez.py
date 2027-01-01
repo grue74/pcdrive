@@ -20,6 +20,7 @@ once more: the files in the image go to the disk, in a folder per image when the
 are several.
 """
 
+import datetime
 import errno
 import html.parser
 import io
@@ -42,6 +43,7 @@ from cfs_image import CfsError, CfsWriteError  # noqa: E402
 
 LIST_URL = "https://singularcrew.hu/ide64warez/gamez"
 APPS_URL = "https://singularcrew.hu/ide64warez/appz"
+NEW_DAYS = 30  # an entry counts as new this long, or until it is downloaded
 # in the root of a disk or partition they go into these folders, unless told otherwise
 GAMES_FOLDER, APPS_FOLDER = b"IDE64 WAREZ", b"IDE64 APPZ"
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; IDE64-ImageTool)"}
@@ -177,6 +179,22 @@ def fetch_list(url=LIST_URL):
 
 def zip_path(folder, game):
     return os.path.join(folder, game.zip_name)
+
+
+def learn(known, games, today=None):
+    """Notes in known (zip name -> the day it was first in the list, "" for those of
+    the first list ever read) the entries that weren't in the list before."""
+    today = "" if not known else (today or datetime.date.today()).isoformat()
+    for game in games:
+        known.setdefault(game.zip_name, today)
+
+
+def is_new(known, game, folder, today=None):
+    """New on the site: marked so there, or first seen in the last NEW_DAYS days, and
+    its zip isn't in folder yet."""
+    since = (today or datetime.date.today()) - datetime.timedelta(days=NEW_DAYS)
+    return ((game.new or known.get(game.zip_name, "") >= since.isoformat())
+            and not os.path.exists(zip_path(folder, game)))
 
 
 def download(game, folder, update=False, check=lambda: None):
