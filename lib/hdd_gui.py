@@ -18,6 +18,7 @@ import queue
 import sys
 import threading
 import time
+import webbrowser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -170,7 +171,11 @@ class App:
         top.pack(fill="x")
         self.games_button = ttk.Button(top, text="Get IDE64 software…", command=self.get_games)
         self.games_button.pack(side="left")
-        ttk.Label(top, text="games and applications from the web").pack(side="left", padx=8)
+        ttk.Label(top, text="Games and applications from the IDE64 Warez site:").pack(
+            side="left", padx=(8, 4))
+        self.site = ttk.Label(top, text=ide64warez.SITE_URL, foreground="#0050b0", cursor="hand2")
+        self.site.pack(side="left")
+        self.site.bind("<Button-1>", lambda event: webbrowser.open(ide64warez.SITE_URL))
         main = ttk.Frame(root, padding=8)
         main.pack(fill="both", expand=True)
         main.columnconfigure(0, weight=1, uniform="pane")

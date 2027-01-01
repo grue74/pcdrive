@@ -41,6 +41,7 @@ import hdd_copy  # noqa: E402
 import pclink  # noqa: E402
 from cfs_image import CfsError, CfsWriteError  # noqa: E402
 
+SITE_URL = "https://singularcrew.hu/ide64warez/"
 LIST_URL = "https://singularcrew.hu/ide64warez/gamez"
 APPS_URL = "https://singularcrew.hu/ide64warez/appz"
 NEW_DAYS = 30  # an entry counts as new this long, or until it is downloaded

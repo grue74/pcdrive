@@ -22,7 +22,7 @@ README = """# IDE64 ImageTool
 
 Copies files between a PC and an IDE64 disk image (`ide64.hdd`, CFS 0.11),
 checks and repairs the disk, and downloads the games and applications of the
-IDE64 Warez site straight onto it.
+IDE64 Warez site (https://singularcrew.hu/ide64warez/) straight onto it.
 
 Unpack the zip and double-click `ide64imagetool.pyw`. It needs Python 3.8 or
 newer and nothing else. On Linux and macOS start it with
@@ -53,8 +53,9 @@ Written with Claude Code.
 
 START = """<h1>IDE64 ImageTool</h1>
 <p>Copies files between your PC and an IDE64 disk image (<code>ide64.hdd</code>, CFS 0.11), checks
-and repairs the disk, and downloads the games and applications of the IDE64 Warez site straight
-onto it.</p>
+and repairs the disk, and downloads games and applications straight onto it. They come from the
+IDE64 Warez site, <a href="https://singularcrew.hu/ide64warez/">https://singularcrew.hu/ide64warez/</a>,
+where the releases and their makers are listed.</p>
 
 <h2>Starting it</h2>
 <p>Unpack <code>ide64imagetool.zip</code>. It needs <a href="https://www.python.org/downloads/">Python</a>
