@@ -30,7 +30,8 @@ whole folders both ways, and can make folders and delete on the disk. It can
 also download the games and applications of the IDE64 Warez site straight onto
 the disk. Nothing
 needs to be serving. Don't use it to change an image that VICE or PC Drive has
-open. `manual.html`, chapter 8, tells the rest.
+open. `manual.html`, chapter 8, tells the rest. `make_imagetool.py` makes a zip
+of it without the rest of PC Drive.
 
 ## Compared with ideservd
 
