@@ -463,6 +463,20 @@ class Job:
         if cname != wanted:
             self.log("%s is %s on the disk: another file has the same short name"
                      % (name, pc_name(cname, ftype)))
+
+        def source():
+            src = open(path, "rb")
+            if self.song_lengths and name.lower().endswith(".sid"):
+                with src:
+                    return self._timed(path, src)
+            return src
+
+        st = os.stat(path)
+        self._store(name, cname, ftype, st.st_size, st.st_mtime, source, folder)
+
+    def _store(self, name, cname, ftype, size, when, source, folder):
+        """Writes a file of size bytes into a folder as cname, ftype; source() opens
+        what to read. An older file goes when the new one is complete."""
         if cfs_image.file_name_type(cname, b"PRG") is None:
             raise CfsWriteError(errno.EINVAL, name)
         old = find(folder, cname, ftype)
@@ -471,18 +485,13 @@ class Job:
                 raise CfsWriteError(errno.EROFS, name)
             if not self._may_replace(pc_name(cname, ftype)):
                 return
-        with open(path, "rb") as src:
-            st = os.fstat(src.fileno())
-            image = folder.image
-            if sectors_needed(st.st_size) * 2 > image.blocks_free(folder.partition):
+        with source() as src:
+            if sectors_needed(size) * 2 > folder.image.blocks_free(folder.partition):
                 raise CfsWriteError(errno.ENOSPC, name)
             temp, n = TEMP_NAME, 1
             while find(folder, temp, b"PRG") is not None:  # left by a copy cut short
                 temp = _numbered(TEMP_NAME, n)
                 n += 1
-            source = src
-            if self.song_lengths and name.lower().endswith(".sid"):
-                source = self._timed(path, src)
             out = folder.create(temp, b"PRG")
             index = out.entry_at
             done = 0
@@ -490,7 +499,7 @@ class Job:
                 try:
                     while True:
                         self._check()
-                        data = source.read(CHUNK)
+                        data = src.read(CHUNK)
                         if not data:
                             break
                         out.write(done, data)
@@ -500,7 +509,7 @@ class Job:
                     out.close()
                 if old is not None:
                     folder.delete(old.index)
-                finish_entry(folder, index, cname, ftype, st.st_mtime)
+                finish_entry(folder, index, cname, ftype, when)
             except BaseException:  # nothing half copied stays
                 folder.delete(index)
                 raise

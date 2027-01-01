@@ -28,6 +28,8 @@ except ImportError:  # pragma: no cover - depends on the system
     sys.exit("hdd_gui needs tkinter. On Debian or Ubuntu: sudo apt install python3-tk")
 
 import hdd_copy  # noqa: E402
+import ide64warez  # noqa: E402
+import warez_gui  # noqa: E402
 from cfs_image import CfsError  # noqa: E402
 from pcdrive_gui import default_settings_path as pcdrive_settings_path  # noqa: E402
 from pcdrive_gui import human_bytes, save_settings, store_python_copy  # noqa: E402
@@ -43,6 +45,8 @@ def default_settings_path():
 def load_settings(path):
     settings = {"image": "", "folder": os.path.expanduser("~"), "plain": False, "split": True,
                 "song_lengths": False,
+                "games_folder": os.path.join(os.path.expanduser("~"), "Downloads", "IDE64 games"),
+                "games_by_letter": False,
                 "geometry": ""}
     if not os.path.exists(path):
         path = store_python_copy(path) or path
@@ -184,6 +188,8 @@ class App:
         self.new_folder.pack(side="left")
         self.delete = ttk.Button(tools, text="Delete…", command=self.remove)
         self.delete.pack(side="left", padx=4)
+        self.games_button = ttk.Button(tools, text="Get IDE64 games…", command=self.get_games)
+        self.games_button.pack(side="left")
 
         bottom = ttk.Frame(main)
         bottom.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
@@ -242,7 +248,7 @@ class App:
         writable = idle and self.disk is not None and not self._at_partitions()
         for button, on in ((self.to_disk, writable), (self.new_folder, writable),
                            (self.delete, writable), (self.to_pc, idle and self.disk is not None),
-                           (self.open_button, idle), (self.browse, idle),
+                           (self.open_button, idle), (self.games_button, idle), (self.browse, idle),
                            (self.refresh_button, idle), (self.pc.up, idle), (self.hdd.up, idle),
                            (self.cancel_button, not idle)):
             button.state(["!disabled" if on else "disabled"])
@@ -365,7 +371,7 @@ class App:
 
     # --- jobs ---
 
-    def start(self, verb, method, *args):
+    def start(self, verb, method, *args, job_class=hdd_copy.Job, **options):
         """Runs a Job's method in a thread; _poll shows how it goes."""
         put = self.queue.put
 
@@ -377,12 +383,12 @@ class App:
         latest = {"text": ""}
 
         def progress(name, done):
-            latest["text"] = "%s %s%s" % (verb, name, "  (%s)" % human_bytes(done) if done else "")
+            latest["text"] = "%s %s%s" % (verb or "Games:", name, "  (%s)" % human_bytes(done) if done else "")
 
-        job = hdd_copy.Job(self.disk, log=lambda text: put(("log", text)), progress=progress,
+        job = job_class(self.disk, log=lambda text: put(("log", text)), progress=progress,
                            ask=ask, plain=self.plain.get(),
                            split=hdd_copy.SPLIT_LIMIT if self.split.get() else 0,
-                           song_lengths=self.song_lengths.get())
+                           song_lengths=self.song_lengths.get(), **options)
 
         def run():
             started = time.time()
@@ -469,6 +475,19 @@ class App:
             self.error("Select files or folders on the right first.")
             return
         self.start("Copying", "copy_out", self.place, indexes, self.folder)
+
+    def get_games(self):
+        """The games of the IDE64 Warez site, into the folder open on the right."""
+        target = None
+        if self.disk is not None and not self._at_partitions():
+            target = self.hdd.path.get()
+        window = warez_gui.GamesWindow(self.root, self.settings, target)
+        self.root.wait_window(window.top)
+        if window.result is not None:
+            games, copy, update = window.result
+            self.start("", "run", games, self.settings["games_folder"],
+                       self.place if copy else None, job_class=ide64warez.WarezJob,
+                       by_letter=self.settings["games_by_letter"], update=update)
 
     def make_folder(self):
         name = simpledialog.askstring(APP_NAME, "Name of the new folder on the disk:",

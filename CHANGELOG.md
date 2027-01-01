@@ -10,6 +10,9 @@ use it is in manual.html.
   dates. It also makes folders and deletes on the disk, and splits folders of
   more than 510 entries, the most IDE64 Manager shows. For the HVSC it can put
   the song lengths into the SID files (a tickbox). See manual.html, chapter 8.
+- HDD Copy: **Get IDE64 games** downloads games from the IDE64 Warez site
+  (singularcrew.hu/ide64warez) and puts each in a folder of its own on the
+  disk, with the exact names their loaders ask for.
 
 ## 2026-12-23
 
