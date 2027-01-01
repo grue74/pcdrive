@@ -42,6 +42,8 @@ from cfs_image import CfsError, CfsWriteError  # noqa: E402
 
 LIST_URL = "https://singularcrew.hu/ide64warez/gamez"
 APPS_URL = "https://singularcrew.hu/ide64warez/appz"
+# in the root of a disk or partition they go into these folders, unless told otherwise
+GAMES_FOLDER, APPS_FOLDER = b"IDE64 WAREZ", b"IDE64 APPZ"
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; IDE64-ImageTool)"}
 PAUSE = 0.2  # seconds between two downloads: the site is somebody's own server
 TIMEOUT = 30
@@ -352,6 +354,11 @@ def folder_name(game, inner):
     return hdd_copy.disk_name(game.title, folder=True)[0]
 
 
+def is_root(place):
+    """True for the root folder of a disk or of a partition."""
+    return not any(isinstance(step, bytes) for step in place)
+
+
 class WarezJob(hdd_copy.Job):
     """Downloads games and puts them on the disk. A game whose folder is there is
     left alone (it may hold high scores and saved games); one that can't be copied
@@ -361,13 +368,15 @@ class WarezJob(hdd_copy.Job):
         self.by_letter = options.pop("by_letter", False)
         self.by_group = options.pop("by_group", False)
         self.update = options.pop("update", False)
+        self.into_root = options.pop("into_root", False)
         hdd_copy.Job.__init__(self, disk, **options)
         self.games = self.there = self.downloaded = 0
         self._names = {}  # a game's folder name -> its address
 
     def run(self, games, folder, place=None):
         """Downloads games into folder (a PC folder) and, with a place, copies them
-        into that folder of the disk. True unless cancelled."""
+        into that folder of the disk; from a root, into GAMES_FOLDER or APPS_FOLDER
+        in it (made when it isn't there) unless into_root. True unless cancelled."""
         os.makedirs(folder, exist_ok=True)
         try:
             good = self._download_all(games, folder)
@@ -403,6 +412,8 @@ class WarezJob(hdd_copy.Job):
         target = self.disk.folder(place)
         if not hdd_copy.is_folder(target):
             raise CfsError("Open a partition first: nothing can go beside the partitions.")
+        if is_root(place) and games and not self.into_root:
+            target = self._sub(target, APPS_FOLDER if games[0].group else GAMES_FOLDER)
         present = {e.name for e in target.entries()}
         for game in games:
             self._check()

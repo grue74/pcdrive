@@ -8,6 +8,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+import hdd_copy
 import ide64warez
 
 
@@ -22,7 +23,7 @@ class GamesWindow:
     """Modal. result is None, or what a button started: (games, folder of the zips,
     copy?, options for WarezJob). The choices are written into settings."""
 
-    def __init__(self, parent, settings, target):
+    def __init__(self, parent, settings, target, at_root):
         self.settings = settings
         self.result = None
         self.games = []
@@ -77,7 +78,9 @@ class GamesWindow:
         self.folder = tk.StringVar()
         ttk.Entry(low, textvariable=self.folder).grid(row=0, column=1, sticky="ew", padx=4)
         ttk.Button(low, text="Browse…", command=self.browse).grid(row=0, column=2)
-        ttk.Label(low, text="Copy to: " + (target or "no disk folder is open")).grid(
+        self.target, self.at_root = target, at_root
+        self.goes_to = tk.StringVar()
+        ttk.Label(low, textvariable=self.goes_to).grid(
             row=1, column=0, columnspan=3, sticky="w", pady=4)
         self.sorted = tk.BooleanVar()
         self.sort_box = ttk.Checkbutton(low, variable=self.sorted)
@@ -111,6 +114,11 @@ class GamesWindow:
         self.folder.set(self.settings[folder])
         self.sorted.set(self.settings[tick])
         self.sort_box.configure(text=text)
+        target = self.target
+        if target and self.at_root:
+            name = ide64warez.GAMES_FOLDER if section == "Games" else ide64warez.APPS_FOLDER
+            target = target.rstrip("/") + "/" + hdd_copy.disk_text(name)
+        self.goes_to.set("Copy to: " + (target or "no disk folder is open"))
         self.games = self.lists.get(section, [])
         self.show()
         if section not in self.lists:
@@ -183,9 +191,23 @@ class GamesWindow:
             messagebox.showerror("IDE64 ImageTool", "Give a whole folder path for the zips.",
                                  parent=self.top)
             return
+        into_root = False
+        if copy and self.at_root:
+            section = self.section.get()
+            name = hdd_copy.disk_text(ide64warez.GAMES_FOLDER if section == "Games"
+                                      else ide64warez.APPS_FOLDER)
+            answer = messagebox.askyesnocancel(
+                "IDE64 ImageTool", "The root of %s is open. Put the %s into the folder %s?\n\n"
+                "Yes: into that folder (it is made when it isn't there).\n"
+                "No: straight into the root, each in a folder of its own."
+                % (self.target, section.lower(), name), default="yes", parent=self.top)
+            if answer is None:
+                return
+            into_root = not answer
         _, folder_key, tick, _ = SECTIONS[self.section.get()]
         self.settings.update({folder_key: folder, tick: self.sorted.get()})
         option = "by_letter" if tick == "games_by_letter" else "by_group"
         self.result = self.selected(), folder, copy, {option: self.sorted.get(),
-                                                      "update": self.update.get()}
+                                                      "update": self.update.get(),
+                                                      "into_root": into_root}
         self.top.destroy()

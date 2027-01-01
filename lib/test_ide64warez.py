@@ -6,6 +6,7 @@ nothing is asked from the real site.
     python test_ide64warez.py
 """
 
+import gc
 import http.server
 import io
 import os
@@ -131,6 +132,7 @@ class Site(unittest.TestCase):
         self.addCleanup(patch.stop)
 
     def tearDown(self):
+        gc.collect()  # a closed window's objects must go in this thread, not in a job's
         self.server.shutdown()
         self.server.server_close()
         self.disk.close()
@@ -217,6 +219,46 @@ class Site(unittest.TestCase):
         names = [warez.folder_name(g, None) for g in warez.parse_list(page)]
         self.assertEqual(len(set(names)), 2)
 
+    def test_the_root_is_not_filled(self):
+        before = {e.name for e in self.disk.folder(()).entries()}
+        apps = warez.fetch_list(self.url.replace("gamez", "appz"))
+        for there in (0, 1):  # the second time finds them in the same folders
+            self.assertEqual(self.run_job(place=()).there, 5 * there)
+            self.assertEqual(self.run_job(apps, place=()).there, 3 * there)
+        self.assertEqual({e.name for e in self.disk.folder(()).entries()} - before,
+                         {b"IDE64 WAREZ", b"IDE64 APPZ"})
+        self.assertEqual(len(list(self.disk.folder((b"IDE64 WAREZ",)).entries())), 5)
+        self.run_job(apps, place=(), into_root=True)
+        self.assertIn(b"ASM.ZIP", {e.name for e in self.disk.folder(()).entries()})
+        self.assertEqual([warez.is_root(p) for p in ((), (2,), (2, b"A"), (b"A",))],
+                         [True, True, False, False])
+
+    def test_the_window_asks_about_the_root(self):
+        try:
+            import tkinter as tk
+            import warez_gui
+            root = tk.Tk()
+        except (ImportError, tk.TclError):
+            self.skipTest("no display")
+        self.addCleanup(root.destroy)
+        settings = {"games_folder": self.folder, "games_by_letter": False}
+        with mock.patch.object(warez, "fetch_list", lambda url: []):
+            for at_root, answer, expected in (
+                    (True, None, None), (True, True, False), (True, False, True),
+                    (False, None, False)):
+                window = warez_gui.GamesWindow(root, settings, "/Main", at_root)
+                window.selected = lambda: ["a game"]
+                self.assertEqual(window.goes_to.get(), "Copy to: /Main" +
+                                 ("/ide64 warez" if at_root else ""))
+                with mock.patch.object(warez_gui.messagebox, "askyesnocancel",
+                                       return_value=answer) as asked:
+                    window.copy_button.state(["!disabled"])
+                    window.copy_button.invoke()
+                self.assertEqual(asked.called, at_root)
+                self.assertEqual(window.result and window.result[3]["into_root"], expected)
+                if window.result is None:
+                    window.top.destroy()
+
     def test_application_named_as_its_kind(self):
         apps = warez.fetch_list(self.url.replace("gamez", "appz"))
         apps[1].title = "Misc"
@@ -300,8 +342,10 @@ class Site(unittest.TestCase):
                 window.load()
             window.filter.set("loose")
             seen.extend(g.title for g in window.selected())
+            places.append(window.goes_to.get())
             window.copy_button.invoke()
 
+        places = []
         make = warez_gui.GamesWindow
 
         def opened(*args):

@@ -508,7 +508,8 @@ class App:
         target = None
         if self.disk is not None and not self._at_partitions():
             target = self.hdd.path.get()
-        window = warez_gui.GamesWindow(self.root, self.settings, target)
+        window = warez_gui.GamesWindow(self.root, self.settings, target,
+                                       ide64warez.is_root(self.place))
         self.root.wait_window(window.top)
         if window.result is not None:
             games, folder, copy, options = window.result
