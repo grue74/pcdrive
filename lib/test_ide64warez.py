@@ -217,6 +217,13 @@ class Site(unittest.TestCase):
         names = [warez.folder_name(g, None) for g in warez.parse_list(page)]
         self.assertEqual(len(set(names)), 2)
 
+    def test_application_named_as_its_kind(self):
+        apps = warez.fetch_list(self.url.replace("gamez", "appz"))
+        apps[1].title = "Misc"
+        job = self.run_job(apps, by_group=True)
+        self.assertEqual((job.games, job.there, job.errors), (3, 0, 0), self.lines)
+        self.assertEqual((self.run_job(apps, by_group=True).there, self.run_job(apps).there), (3, 3))
+
     def test_plugins_go_by_their_titles(self):
         self.zips["One.zip"] = zipped({"plugins/x,prg": b"1"})
         self.run_job(warez.fetch_list(self.url)[:1])

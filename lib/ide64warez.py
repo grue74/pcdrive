@@ -431,14 +431,17 @@ class WarezJob(hdd_copy.Job):
             # one wherever the games are put
             first, n = folder_name(game, inner), 1
             cname = first
-            while self._names.setdefault(pclink._fold_case(cname), game.url) != game.url:
-                cname = hdd_copy._numbered(first, n)
-                n += 1
             letter = hdd_copy.disk_name(hdd_copy.split_name(hdd_copy.disk_text(cname)),
                                         folder=True)[0]
             drawers = [letter]
             if game.group:
                 drawers.insert(0, hdd_copy.disk_name(game.group, folder=True)[0])
+            # the application "Plugins" is not the folder of that kind
+            if pclink._fold_case(cname) in [pclink._fold_case(d) for d in drawers]:
+                cname, n = hdd_copy._numbered(first, n), n + 1
+            while self._names.setdefault(pclink._fold_case(cname), game.url) != game.url:
+                cname = hdd_copy._numbered(first, n)
+                n += 1
             places = [target]
             for drawer in drawers:
                 entry = hdd_copy.find(target, drawer, b"DIR")
