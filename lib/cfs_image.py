@@ -311,6 +311,7 @@ class Image:
         self.cache = {}
         self.lock = threading.RLock()  # one change at a time
         self._wfh = None  # the image file opened for writing, on the first change
+        self._rfh = None  # and for reading, while hold_open() is in force
         boot = self.sector(0)
         if boot[8:24] != SIGNATURE:
             raise CfsError("not a CFS 0.11 disk")
@@ -367,14 +368,32 @@ class Image:
             data = self.cache.get(n)
             if data is not None:
                 return data
-            with open(self.path, "rb") as f:
-                f.seek((n - self.skew) * SECTOR)
-                data = f.read(SECTOR)
-            data = data.ljust(SECTOR, b"\0")
+            data = self.read_raw(n)
+            if data is None:
+                with open(self.path, "rb") as f:
+                    f.seek((n - self.skew) * SECTOR)
+                    data = f.read(SECTOR).ljust(SECTOR, b"\0")
             if len(self.cache) >= self.CACHE:
                 self.cache.pop(next(iter(self.cache)))
             self.cache[n] = data
             return data
+
+    def hold_open(self):
+        """Keeps the image file open until close(). Opening it for each sector costs
+        milliseconds on Windows (virus scanners look at every open of a big file)."""
+        with self.lock:
+            if self._rfh is None:
+                self._rfh = open(self.path, "rb", buffering=0)
+
+    def read_raw(self, n):
+        """Sector n as stored, through a handle that is open already; None when
+        there is none."""
+        with self.lock:
+            f = self._wfh or self._rfh
+            if f is None:
+                return None
+            f.seek((n - self.skew) * SECTOR)
+            return f.read(SECTOR).ljust(SECTOR, b"\0")
 
     def offset_to(self, n):
         """offset_to(): the 4-byte address of sector n (LBA, or CHS on a CHS disk)."""
@@ -416,9 +435,11 @@ class Image:
             self._wfh.flush()
 
     def close(self):
-        if self._wfh is not None:
-            self._wfh.close()
-            self._wfh = None
+        with self.lock:
+            for f in (self._wfh, self._rfh):
+                if f is not None:
+                    f.close()
+            self._wfh = self._rfh = None
 
     def _bitmap_of(self, partition, n):
         """The bitmap sector and bit number of sector n (or of its group)."""
@@ -1049,11 +1070,13 @@ class File:
         where = self.where(index)
         if where is None:
             return bytes(SECTOR)
-        if self._fh is None:
-            # unbuffered: a buffered reader could serve a sector written since
-            self._fh = open(self.image.path, "rb", buffering=0)
-        self._fh.seek((where - self.image.skew) * SECTOR)
-        data = self._fh.read(SECTOR).ljust(SECTOR, b"\0")
+        data = self.image.read_raw(where) if self._fh is None else None
+        if data is None:
+            if self._fh is None:
+                # unbuffered: a buffered reader could serve a sector written since
+                self._fh = open(self.image.path, "rb", buffering=0)
+            self._fh.seek((where - self.image.skew) * SECTOR)
+            data = self._fh.read(SECTOR).ljust(SECTOR, b"\0")
         return data[0::4] + data[1::4] + data[2::4] + data[3::4]
 
     def read_all(self):

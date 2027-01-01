@@ -41,7 +41,8 @@ def default_settings_path():
 
 
 def load_settings(path):
-    settings = {"image": "", "folder": os.path.expanduser("~"), "plain": False, "geometry": ""}
+    settings = {"image": "", "folder": os.path.expanduser("~"), "plain": False, "split": True,
+                "geometry": ""}
     if not os.path.exists(path):
         path = store_python_copy(path) or path
     try:
@@ -191,15 +192,20 @@ class App:
                         text="Copy capitals to the disk as unshifted letters "
                              "(easier to type on the C64)").grid(
             row=0, column=0, columnspan=2, sticky="w")
+        self.split = tk.BooleanVar(value=self.settings["split"])
+        ttk.Checkbutton(bottom, variable=self.split,
+                        text="Split folders of more than %d entries by first letter "
+                             "(IDE64 Manager shows no more)" % hdd_copy.SPLIT_LIMIT).grid(
+            row=1, column=0, columnspan=2, sticky="w")
         self.refresh_button = ttk.Button(bottom, text="Refresh", command=self.refresh)
         self.refresh_button.grid(row=0, column=2, sticky="e")
         root.bind("<F5>", lambda event: self.refresh())
         self.busy = ttk.Progressbar(bottom, mode="indeterminate", length=120)
-        self.busy.grid(row=1, column=0, sticky="w", pady=6)
+        self.busy.grid(row=2, column=0, sticky="w", pady=6)
         self.status = tk.StringVar()
-        ttk.Label(bottom, textvariable=self.status).grid(row=1, column=1, sticky="w", padx=8)
+        ttk.Label(bottom, textvariable=self.status).grid(row=2, column=1, sticky="w", padx=8)
         self.cancel_button = ttk.Button(bottom, text="Cancel", command=self.cancel)
-        self.cancel_button.grid(row=1, column=2, sticky="e")
+        self.cancel_button.grid(row=2, column=2, sticky="e")
 
         log_frame = ttk.Frame(main)
         log_frame.grid(row=2, column=0, columnspan=3, sticky="ew")
@@ -368,7 +374,8 @@ class App:
             latest["text"] = "%s %s%s" % (verb, name, "  (%s)" % human_bytes(done) if done else "")
 
         job = hdd_copy.Job(self.disk, log=lambda text: put(("log", text)), progress=progress,
-                           ask=ask, plain=self.plain.get())
+                           ask=ask, plain=self.plain.get(),
+                           split=hdd_copy.SPLIT_LIMIT if self.split.get() else 0)
 
         def run():
             started = time.time()
@@ -479,7 +486,7 @@ class App:
             self.error("Something is still being copied or deleted: wait, or press Cancel first.")
             return
         self.settings.update(folder=self.folder, plain=self.plain.get(),
-                             geometry=self.root.geometry())
+                             split=self.split.get(), geometry=self.root.geometry())
         if self.disk is not None:
             self.settings["image"] = self.disk.path
             self.disk.close()

@@ -13,6 +13,11 @@ does over PCLink (pclink.py), "dot" style:
 - A PC name longer than 16 characters is shortened. When that gives two files of
   one copy the same name, the later ones get a number at the end.
 
+A folder with more than SPLIT_LIMIT entries can be split on the way to the disk:
+its files go into folders A to Z, 0-9 and MISC inside it, by the first character
+of their names. IDE64 Manager shows no more than that, and IDEDOS itself stops at
+1023.
+
 A file that replaces another is written completely before the old one goes, so a
 full disk or a cancelled copy never costs the old file.
 """
@@ -31,6 +36,7 @@ import pclink  # noqa: E402
 from cfs_image import FTYPE_FILE, SECTOR, CfsError, CfsWriteError  # noqa: E402
 
 CHUNK = 128 * SECTOR
+SPLIT_LIMIT = 510  # the most entries of a folder IDE64 Manager shows
 TEMP_NAME = b"%HDDCOPY%"  # a file being copied to the disk has this name
 TEMP_SUFFIX = ".hddcopy"  # and one being copied to the PC ends in this
 SPECIAL_TYPES = (b"DEL", b"REL", b"DIR", b"LNK")  # not for ordinary files
@@ -88,6 +94,12 @@ def disk_name(name, folder=False, plain=False):
 def _numbered(name, n):
     tail = b"-%d" % n
     return name[:16 - len(tail)] + tail
+
+
+def split_name(name):
+    """The folder a file or folder goes into when its folder is split."""
+    c = pclink._fold_case(disk_name(name)[0])[0]
+    return chr(c) if 0x41 <= c <= 0x5A else "0-9" if 0x30 <= c <= 0x39 else "MISC"
 
 
 # --------------------------------------------------------------------------
@@ -232,12 +244,14 @@ class Job:
     is going on, and ask(name) decides about a file that is already there: "yes",
     "no", "all" (yes to this and the rest), "none" or "cancel"."""
 
-    def __init__(self, disk, log=print, progress=None, ask=None, plain=False):
+    def __init__(self, disk, log=print, progress=None, ask=None, plain=False,
+                 split=0):
         self.disk = disk
         self.log = log
         self.progress = progress or (lambda name, done: None)
         self.ask = ask or (lambda name: "no")
         self.plain = plain
+        self.split = split  # split folders with more entries than this; 0: never
         self.cancel = threading.Event()
         self.files = self.errors = self.skipped = self.bytes = 0
         self._always = None  # "all" or "none", once answered
@@ -272,6 +286,7 @@ class Job:
         """Runs work(*args) with the image let go afterwards; True unless cancelled."""
         with self.disk.lock:
             try:
+                self.disk.image().hold_open()
                 work(*args)
                 return True
             except Cancelled:
@@ -326,8 +341,40 @@ class Job:
         cname = self._free_name(folder, cname, ftype, path)
         entry = find(folder, cname, ftype)
         sub = folder.mkdir(cname) if entry is None else sub_folder(folder, entry)
+        if self.split and len(items) > self.split:
+            self._split_in(path, name, items, sub)
+            return
         for item in items:
             self._in(os.path.join(path, item), sub)
+
+    def _split_in(self, path, name, items, folder):
+        """The items of a PC folder that is too big, into folders by first letter.
+        Its own folders stay beside those, unless they are too many as well."""
+        folders = [i for i in items if os.path.isdir(os.path.join(path, i))]
+        if len(folders) + 28 > self.split:  # A-Z, 0-9 and MISC
+            folders = []
+        for item in folders:
+            self._in(os.path.join(path, item), folder)
+        groups = {}
+        beside = set(folders)
+        for item in items:
+            if item not in beside:
+                groups.setdefault(split_name(item), []).append(item)
+        made = 0
+        for letter in sorted(groups):
+            # more than fit under one letter: S, S-2, S-3
+            for k in range(0, len(groups[letter]), self.split):
+                part = letter if k == 0 else "%s-%d" % (letter, k // self.split + 1)
+                # a source of its own: a real folder named A keeps that name
+                cname = self._free_name(folder, disk_name(part, folder=True, plain=self.plain)[0],
+                                        b"DIR", (path, part))
+                entry = find(folder, cname, b"DIR")
+                sub = folder.mkdir(cname) if entry is None else sub_folder(folder, entry)
+                made += 1
+                for item in groups[letter][k:k + self.split]:
+                    self._in(os.path.join(path, item), sub)
+        self.log("%s has %d entries: split into %d folders by first letter"
+                 % (name, len(items), made))
 
     def _file_in(self, path, name, folder):
         cname, ftype = disk_name(name, plain=self.plain)

@@ -227,6 +227,28 @@ class Copying(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.out)), ["d81", "d81.prg", "v1.2.seq"])
         self.assertEqual(read(os.path.join(self.out, "d81")), b"again")
 
+    def test_big_folders_are_split(self):
+        names = ["a%03d.prg" % i for i in range(45)] + ["7up.prg", "#1.prg", "Bee.prg", "b.seq"]
+        for name in names:
+            self.put("many/" + name, name.encode())
+        self.put("many/a/real.prg", b"a real folder a")
+        job = self.job(split=40)
+        for _ in range(2):  # a second time goes to the same places
+            job = self.job(split=40, ask=lambda name: "yes")
+            job.copy_in([os.path.join(self.pc, "many")], ())
+            self.assertEqual((job.files, job.errors, job.skipped), (50, 0, 0), self.lines)
+        here = {e.name: hdd_copy.sub_folder(self.disk.folder((b"MANY",)), e)
+                for e in self.disk.folder((b"MANY",)).entries()}
+        self.assertEqual({n: len(list(f.entries())) for n, f in here.items()},
+                         {b"A": 1, b"\xc1": 40, b"\xc1-2": 5, b"\xc2": 2, b"0-9": 1,
+                          b"\xcd\xc9\xd3\xc3": 1})
+        self.assertEqual(self.data(b"REAL", (b"MANY", b"A")), b"a real folder a")
+
+    def test_image_can_be_moved_after_a_job(self):
+        self.job().copy_out((), [self.entry(b"FILE03").index], self.out)
+        os.rename(self.path, self.path + "x")  # no handle is left open
+        os.rename(self.path + "x", self.path)
+
     def test_new_folder(self):
         self.job().make_folder((), "New One")
         self.assertTrue(self.entry(b"\xceEW \xcfNE").is_dir)
