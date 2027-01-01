@@ -28,7 +28,8 @@ Linux systems have the window toolkit in its own package
 an IDE64 disk image (`ide64.hdd`, CFS 0.11) on the right. It copies files and
 whole folders both ways, and can make folders and delete on the disk. It can
 also download the games and applications of the IDE64 Warez site
-(https://singularcrew.hu/ide64warez/) straight onto the disk. Nothing
+(https://singularcrew.hu/ide64warez/) straight onto the disk, and set up the
+plugins and function keys of the IDE64 file manager. Nothing
 needs to be serving. Don't use it to change an image that VICE or PC Drive has
 open. `manual.html`, chapter 8, tells the rest. `make_imagetool.py` makes a zip
 of it without the rest of PC Drive.

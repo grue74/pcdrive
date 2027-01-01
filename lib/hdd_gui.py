@@ -30,7 +30,9 @@ except ImportError:  # pragma: no cover - depends on the system
 
 import hdd_check  # noqa: E402
 import hdd_copy  # noqa: E402
+import hdd_plugins  # noqa: E402
 import ide64warez  # noqa: E402
+import plugingui  # noqa: E402
 import warez_gui  # noqa: E402
 from cfs_image import CfsError  # noqa: E402
 from pcdrive_gui import default_settings_path as pcdrive_settings_path  # noqa: E402
@@ -51,6 +53,8 @@ def load_settings(path):
                 "games_by_letter": False, "apps_by_group": True,
                 "known_software": {},  # section -> what ide64warez.learn() notes
                 "apps_folder": os.path.join(os.path.expanduser("~"), "Downloads", "IDE64 apps"),
+                "plugins_folder": os.path.join(os.path.expanduser("~"), "Downloads",
+                                               "IDE64 plugins"),
                 "geometry": ""}
     if not os.path.exists(path):
         # the program was called HDD Copy at first
@@ -145,6 +149,7 @@ class App:
         self.job_info = None  # what the job is doing, for the status line
         self.job_done = None
         self.checker = None  # the disk check's window
+        self.plugins = None  # the plugin window (plugingui.Window)
         self.queue = queue.Queue()  # from the job's thread
         root.title(APP_NAME)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -176,6 +181,9 @@ class App:
         self.site = ttk.Label(top, text=ide64warez.SITE_URL, foreground="#0050b0", cursor="hand2")
         self.site.pack(side="left")
         self.site.bind("<Button-1>", lambda event: webbrowser.open(ide64warez.SITE_URL))
+        self.plugins_button = ttk.Button(top, text="File manager plugins…",
+                                         command=self.open_plugins)
+        self.plugins_button.pack(side="right")
         main = ttk.Frame(root, padding=8)
         main.pack(fill="both", expand=True)
         main.columnconfigure(0, weight=1, uniform="pane")
@@ -438,7 +446,7 @@ class App:
             self.timer = self.root.after(80, self._poll)
         if self.job is not None:
             self.status.set(self.job_info["text"])
-            if self.job_done is not None and self.checker.alive():
+            if self.job_done is not None and self.checker is not None and self.checker.alive():
                 self.checker.status.set(self.job_info["text"][:70])
         elif self.checker is not None and self.checker.alive():
             self.checker.status.set("")
@@ -513,6 +521,22 @@ class App:
         if self.job is None and self.disk is not None:
             self.checker = hdd_check.CheckWindow(self)
 
+    def open_plugins(self, folder=None):
+        """The plugins and function keys of the IDE64 file manager."""
+        if self.plugins is not None and self.plugins.root.winfo_exists():
+            self.plugins.root.lift()
+            return
+        top = tk.Toplevel(self.root)
+        folder = folder or self.settings["plugins_folder"]
+        try:
+            hdd_plugins.add_bundled(folder)
+            self.plugins = plugingui.Window(top, folder, hdd_plugins.PluginDisk(self), self.open_plugins)
+        except OSError as exc:
+            top.destroy()
+            self.error("The plugin folder can't be used: %s" % exc)
+            return
+        self.settings["plugins_folder"] = self.plugins.project.folder
+
     def get_games(self):
         """Games and applications of the IDE64 Warez site, into the folder open on the right."""
         target = None
@@ -547,6 +571,9 @@ class App:
     def close(self):
         if self.job is not None:
             self.error("Something is still being copied or deleted: wait, or press Cancel first.")
+            return
+        if self.plugins is not None and self.plugins.root.winfo_exists() \
+                and not self.plugins.close():
             return
         self.settings.update(folder=self.folder, plain=self.plain.get(),
                              split=self.split.get(),

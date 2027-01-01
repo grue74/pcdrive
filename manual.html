@@ -292,5 +292,41 @@ that are in sight.</p>
   <li>A game that can't be copied completely is taken off the disk again. The log says why.</li>
 </ul>
 
+<h3>File manager plugins</h3>
+<p>Plugins let the IDE64's file manager (<code>MAN</code>) show pictures, play music and open disk
+images with RETURN, <kbd>2</kbd>, <kbd>3</kbd> or <kbd>4</kbd>. <b>File manager plugins…</b> at the
+top of the window makes the config for them and puts it on the disk.</p>
+<figure><img src="manual/imagetool_plugins.png" alt="The plugins, and the config of one of them">
+<figcaption>The plugins on the left, the config of the chosen one on the right.</figcaption></figure>
+<ol>
+  <li><b>Download plugins…</b> gets them from the
+      <a href="https://singularcrew.hu/ide64warez/appz">IDE64 Warez site</a>. HEX, a hex editor, is
+      here from the start.</li>
+  <li>Tick the ones you want. The bar shows how much of the 1043 bytes for the config is used. Of
+      two versions of a plugin only one can be ticked.</li>
+  <li>Change the config of a plugin if you like: which key starts it, for which files.
+      <b>Restore default</b> goes back. <b>All keys</b> shows the result, and <b>Try a file
+      name</b> what each key would start.</li>
+  <li><b>Put on the disk…</b> writes <code>MAN,USR</code> and the <code>PLUGINS</code> folder onto
+      partition 1 of the open disk. Then start the file manager with <code>MAN!</code> (the
+      <code>!</code> makes it read the config again).</li>
+</ol>
+<ul>
+  <li><b>What is replaced is saved first</b>, the old <code>MAN,USR</code> too: into the folder
+      <code>replaced</code> in the plugin folder on the PC, with the date and time. When that
+      can't be done, nothing on the disk is changed. Other files in <code>PLUGINS</code> stay.</li>
+  <li><b>Partition 1</b> must be on the IDE64's system drive (see its setup). For a real IDE64
+      without a disk image, <b>Make zip…</b> makes a zip to unpack to the root of partition 1.</li>
+  <li><b>Function keys…</b> sets what F1 to F8 type in BASIC. It makes the program
+      <code>BOOT</code>; <b>Read from the disk</b> starts from the one you have. Turn on
+      <i>Function keys</i> in the IDE64 setup, and set <i>Start boot file</i> to <i>Power on</i> or
+      <i>Always</i>.</li>
+  <li><b>Another folder…</b> uses a folder you have already, for example that of the separate
+      IDE64 plugin tool, with its plugins and configs.</li>
+  <li>VD64 0.18 needs IDEDOS 0.91; tick version 0.03 for IDEDOS 0.90. MP3 needs the MP3@64 card.
+      ASM starts an assembler from <code>1//UTILS/</code>, which you have to put there.</li>
+  <li>How plugins and the config work: <code>lib/ide64-plugins.md</code>.</li>
+</ul>
+
 </body>
 </html>

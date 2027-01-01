@@ -14,15 +14,17 @@ import sys
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODULES = ("cbm_image", "cfs_fsck", "cfs_image", "hdd_check", "hdd_copy", "hdd_gui", "hostattrs",
-           "ide64warez", "pcdrive_gui", "pcdrive_server", "pclink", "warez_gui")
+MODULES = ("cbm_image", "cfs_fsck", "cfs_image", "functionkeys", "hdd_check", "hdd_copy", "hdd_gui",
+           "hdd_plugins", "hostattrs", "ide64warez", "keysgui", "pcdrive_gui", "pcdrive_server",
+           "pclink", "plugincore", "plugingui", "warez_gui")
 TOP = "ide64imagetool/"
 
 README = """# IDE64 ImageTool
 
 Copies files between a PC and an IDE64 disk image (`ide64.hdd`, CFS 0.11),
 checks and repairs the disk, and downloads the games and applications of the
-IDE64 Warez site (https://singularcrew.hu/ide64warez/) straight onto it.
+IDE64 Warez site (https://singularcrew.hu/ide64warez/) straight onto it. It also
+sets up the plugins and function keys of the IDE64 file manager.
 
 Unpack the zip and double-click `ide64imagetool.pyw`. It needs Python 3.8 or
 newer and nothing else. On Linux and macOS start it with
@@ -55,7 +57,8 @@ START = """<h1>IDE64 ImageTool</h1>
 <p>Copies files between your PC and an IDE64 disk image (<code>ide64.hdd</code>, CFS 0.11), checks
 and repairs the disk, and downloads games and applications straight onto it. They come from the
 IDE64 Warez site, <a href="https://singularcrew.hu/ide64warez/">https://singularcrew.hu/ide64warez/</a>,
-where the releases and their makers are listed.</p>
+where the releases and their makers are listed. It also sets up the plugins and function keys of
+the IDE64 file manager.</p>
 
 <h2>Starting it</h2>
 <p>Unpack <code>ide64imagetool.zip</code>. It needs <a href="https://www.python.org/downloads/">Python</a>
@@ -108,10 +111,16 @@ def main():
     files = {"README.md": README, "LICENSE": read("LICENSE"),
              "ide64imagetool.pyw": read("ide64imagetool.pyw"),
              "lib/cfs_fsck_README.md": read("lib/cfs_fsck_README.md"),
+             "lib/ide64-plugins.md": read("lib/ide64-plugins.md"),
              "imagetooldoc/index.html": page}
     for name in MODULES:
         files["lib/%s.py" % name] = read("lib/%s.py" % name)
+    for name in os.listdir(os.path.join(HERE, "lib", "defaults")):
+        files["lib/defaults/" + name] = read("lib/defaults/" + name)
     files = {name: text.encode("utf-8") for name, text in files.items()}
+    for name in os.listdir(os.path.join(HERE, "lib", "bundled")):
+        with open(os.path.join(HERE, "lib", "bundled", name), "rb") as f:
+            files["lib/bundled/" + name] = f.read()
     for name in pictures:
         with open(os.path.join(HERE, "manual", name), "rb") as f:
             files["imagetooldoc/" + name] = f.read()
