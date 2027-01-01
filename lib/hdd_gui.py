@@ -165,6 +165,12 @@ class App:
 
     def _build(self):
         root = self.root
+        # from the web, so not among the open disk's own buttons
+        top = ttk.Frame(root, padding=(8, 8, 8, 0))
+        top.pack(fill="x")
+        self.games_button = ttk.Button(top, text="Get IDE64 software…", command=self.get_games)
+        self.games_button.pack(side="left")
+        ttk.Label(top, text="games and applications from the web").pack(side="left", padx=8)
         main = ttk.Frame(root, padding=8)
         main.pack(fill="both", expand=True)
         main.columnconfigure(0, weight=1, uniform="pane")
@@ -196,9 +202,7 @@ class App:
         self.delete = ttk.Button(tools, text="Delete…", command=self.remove)
         self.delete.pack(side="left", padx=4)
         self.check_button = ttk.Button(tools, text="Check disk…", command=self.check_disk)
-        self.check_button.pack(side="left", padx=(0, 4))
-        self.games_button = ttk.Button(tools, text="Get IDE64 software…", command=self.get_games)
-        self.games_button.pack(side="left")
+        self.check_button.pack(side="left")
 
         bottom = ttk.Frame(main)
         bottom.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
